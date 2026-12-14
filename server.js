@@ -46,7 +46,7 @@ function putDoc(p, data) {
   const ts = Math.max(Date.now(), lastTs + 1); lastTs = ts;
   const rec = { data, ts };
   docs.set(p, rec);
-  const tmp = fileOf(p) + '.tmp';
+  const tmp = fileOf(p) + '.' + ts + '.tmp';
   fs.writeFile(tmp, JSON.stringify(rec), err => {
     if (err) return console.error('Не сохранено на диск:', err.message);
     fs.rename(tmp, fileOf(p), e => e && console.error('Не сохранено на диск:', e.message));
@@ -121,7 +121,9 @@ const server = http.createServer(async (req, res) => {
     if (p === '/api/doc') {
       const docPath = url.searchParams.get('path') || '';
       if (!PATH_RE.test(docPath)) return send(res, 400, { error: 'bad_path' });
-      if (REQUIRE_TG && !checkInitData(req.headers['x-tg-init-data'])) return send(res, 401, { error: 'telegram_only' });
+      const who = TOKEN ? checkInitData(req.headers['x-tg-init-data']) : null;
+      if (REQUIRE_TG && !who) return send(res, 401, { error: 'telegram_only' });
+      if (who && who.id) seen.set(String(who.id), { t: Date.now(), vis: req.headers['x-vis'] !== '0' });
 
       if (req.method === 'GET') {
         const rec = docs.get(docPath);
@@ -133,7 +135,10 @@ const server = http.createServer(async (req, res) => {
         let body;
         try { body = JSON.parse(await readBody(req)); } catch (e) { return send(res, e.message === 'too_big' ? 413 : 400, { error: 'bad_body' }); }
         if (!body || typeof body.data !== 'object') return send(res, 400, { error: 'bad_body' });
-        return send(res, 200, { ok: true, ts: putDoc(docPath, body.data) });
+        const prev = docs.get(docPath);
+        const ts = putDoc(docPath, body.data);
+        if (docPath === 'state/main') { try { onState(prev && prev.data, body.data); } catch (e) { console.error('push:', e.message); } }
+        return send(res, 200, { ok: true, ts });
       }
       return send(res, 405, { error: 'method' });
     }
@@ -198,4 +203,79 @@ async function onStart(m) {
 }
 
 startBot();
+
+// ---------- Пуш-уведомления в Telegram ----------
+// Сервер сравнивает новое состояние с прошлым и ищет новые «громкие» уведомления
+// (то же, что приложение показывает со звуком): user.inbox[] и ib[rid] с rd === 0.
+// Если человек прямо сейчас смотрит приложение, пуш не шлём: он видит уведомление внутри.
+// В чате с ботом держим одно сообщение-уведомление: перед новым удаляем прошлое.
+const seen = new Map();        // tgId -> { t, vis }
+const sent = new Set();        // ключи уже отправленных уведомлений
+const lastMsg = new Map();     // chatId -> message_id последнего уведомления
+const RDY_HEAD_MS = 20000;
+const parseJ = d => { try { return d && d.j ? JSON.parse(d.j) : null; } catch { return null; } };
+const nkey = (who, n) => who + '|' + n.ts + '|' + n.ico + '|' + n.title + '|' + (n.oid || '');
+const watching = tgId => { const x = seen.get(String(tgId)); return !!(x && x.vis && Date.now() - x.t < 4500); };
+const restricted = u => !!(u && u.until && u.until > Date.now());
+const readyFor = (u, o) => !!(u && u.r === 'maker' && u.ready && u.on && u.exp > 0 && !restricted(u) && o.sum >= u.ready.min && o.sum <= u.ready.max);
+
+function onState(prevData, newData) {
+  if (!TOKEN) return;
+  const A = parseJ(prevData), B = parseJ(newData);
+  if (!B) return;
+  const old = new Set();
+  if (A) {
+    (A.U || []).forEach(u => (u.inbox || []).forEach(n => old.add(nkey(u.id, n))));
+    Object.entries(A.ib || {}).forEach(([rid, L]) => (L || []).forEach(n => old.add(nkey('ib:' + rid, n))));
+  }
+  const fresh = n => n && n.rd === 0 && Date.now() - (n.ts || 0) < 120000;
+  const pushOn = id => !(B.ns && B.ns[id] && B.ns[id].push === 0);
+  for (const u of B.U || []) {
+    if (!u.tgId || !pushOn(u.id)) continue;
+    for (const n of u.inbox || []) {
+      const k = nkey(u.id, n);
+      if (old.has(k) || sent.has(k) || !fresh(n)) continue;
+      sent.add(k);
+      let delay = 0;
+      if (n.ico === '🆕' && n.oid) {
+        const o = (B.orders || []).find(x => x.id === n.oid);
+        if (o && !readyFor(u, o) && (B.U || []).some(x => x !== u && readyFor(x, o))) delay = Math.max(0, RDY_HEAD_MS - (Date.now() - (o.at || Date.now())));
+      }
+      schedulePush(u.tgId, n, delay);
+    }
+  }
+  for (const [rid, L] of Object.entries(B.ib || {})) {
+    const chat = rid === 'admin' ? SUPER_ADMIN : ((B.U || []).find(x => x.id === rid) || {}).tgId;
+    if (!chat || !pushOn(rid)) continue;
+    for (const n of L || []) {
+      const k = nkey('ib:' + rid, n);
+      if (old.has(k) || sent.has(k) || !fresh(n)) continue;
+      sent.add(k);
+      schedulePush(chat, n, 0);
+    }
+  }
+  if (sent.size > 5000) { const keep = [...sent].slice(-2000); sent.clear(); keep.forEach(k => sent.add(k)); }
+}
+
+function schedulePush(chatId, n, delay) {
+  setTimeout(() => {
+    if (n.ico === '🆕' && n.oid) { // заявку уже взяли за время ожидания: не беспокоим
+      const st = parseJ((docs.get('state/main') || {}).data);
+      const o = st && (st.orders || []).find(x => x.id === n.oid);
+      if (o && o.st !== 'feed') return;
+    }
+    if (watching(chatId)) return;
+    sendPush(chatId, n).catch(e => console.error('push', chatId, e.message));
+  }, delay);
+}
+
+async function sendPush(chatId, n) {
+  const text = `${n.ico || '🔔'} ${n.title || 'Орбита P2P'}${n.text ? '\n' + n.text : ''}`;
+  const payload = { chat_id: chatId, text: text.slice(0, 1000) };
+  if (WEBAPP_URL.startsWith('https://')) payload.reply_markup = { inline_keyboard: [[{ text: 'Открыть Орбиту P2P', web_app: { url: WEBAPP_URL } }]] };
+  const prev = lastMsg.get(String(chatId));
+  if (prev) tg('deleteMessage', { chat_id: chatId, message_id: prev }).catch(() => {});
+  const m = await tg('sendMessage', payload);
+  lastMsg.set(String(chatId), m.message_id);
+}
 process.on('SIGTERM', () => server.close(() => process.exit(0)));

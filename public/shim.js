@@ -3,7 +3,7 @@
 (function () {
   var tg = window.Telegram && window.Telegram.WebApp;
   try { if (tg) { tg.ready(); tg.expand(); } } catch (e) {}
-  function hdr() { var h = { 'Content-Type': 'application/json' }; var d = tg && tg.initData; if (d) h['X-Tg-Init-Data'] = d; return h; }
+  function hdr() { var h = { 'Content-Type': 'application/json' }; var d = tg && tg.initData; if (d) h['X-Tg-Init-Data'] = d; h['X-Vis'] = document.hidden ? '0' : '1'; return h; }
   function api(path, opt) {
     return fetch('/api/doc?path=' + encodeURIComponent(path) + (opt && opt.since ? '&since=' + opt.since : ''),
       { method: (opt && opt.method) || 'GET', headers: hdr(), body: opt && opt.body, cache: 'no-store' })
