@@ -63,6 +63,8 @@ function guardOrders(cur, inc) {
     const c = o && byId.get(o.id);
     if (!c || c.sid !== o.sid) return o;
     const rc = RANK[c.st] ?? 0, ro = RANK[o.st] ?? 0;
+    const cancelled = ((o.canc || []).length > (c.canc || []).length);
+    if (cancelled) return o; // отмена с возвратом в ожидание — законный шаг назад
     if (ro < rc || (rc === 1 && ro === 1 && c.muid && o.muid && c.muid !== o.muid)) { fixed++; return c; }
     return o;
   });
