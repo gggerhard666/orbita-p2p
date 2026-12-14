@@ -39,9 +39,22 @@ try {
     console.log('Демо-данные очищены, старт с чистого листа.');
   }
   console.log(`Данные: ${DATA_DIR}, загружено документов: ${docs.size}`);
+  logUsers(docs.get('state/main'), 'при запуске');
 } catch (e) { console.error('Папка данных недоступна:', e.message); }
 
 let lastTs = 0;
+// Короткая сводка людей в логах: помогает понять, кто кем открывается.
+let lastUsersSig = '';
+function logUsers(rec, why, prev, who) {
+  try {
+    const o = rec && rec.data && rec.data.j ? JSON.parse(rec.data.j) : null;
+    if (!o) return;
+    const sig = (o.U || []).map(u => [u.id, u.r, u.st, (u.tg || '').toLowerCase(), u.tgId || ''].join(':')).join(' | ');
+    if (sig === lastUsersSig) return;
+    lastUsersSig = sig;
+    console.log(`Люди (${why}${who && who.id ? ', от id ' + who.id : ''}): ${sig || 'нет'}`);
+  } catch (e) {}
+}
 function putDoc(p, data) {
   const ts = Math.max(Date.now(), lastTs + 1); lastTs = ts;
   const rec = { data, ts };
@@ -137,6 +150,7 @@ const server = http.createServer(async (req, res) => {
         if (!body || typeof body.data !== 'object') return send(res, 400, { error: 'bad_body' });
         const prev = docs.get(docPath);
         const ts = putDoc(docPath, body.data);
+        if (docPath === 'state/main') logUsers({ data: body.data }, 'изменение', prev, who);
         if (docPath === 'state/main') { try { onState(prev && prev.data, body.data); } catch (e) { console.error('push:', e.message); } }
         return send(res, 200, { ok: true, ts });
       }
