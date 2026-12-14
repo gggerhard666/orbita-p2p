@@ -7,6 +7,7 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const { merge3 } = require('./public/merge.js');
 
 const PORT = Number(process.env.PORT) || 3000;
 const TOKEN = (process.env.TELEGRAM_BOT_TOKEN || '').trim();
@@ -52,6 +53,14 @@ try {
 } catch (e) { console.error('Папка данных недоступна:', e.message); }
 
 var lastTs = 0;
+// История последних версий общего состояния: нужна для слияния изменений с разных телефонов.
+var versions = new Map(); // ts -> j
+function remember(ts, data) {
+  if (!data || typeof data.j !== 'string') return;
+  versions.set(ts, data.j);
+  if (versions.size > 300) versions.delete(versions.keys().next().value);
+}
+{ const r0 = docs.get('state/main'); if (r0) remember(r0.ts, r0.data); }
 // Короткая сводка людей в логах: помогает понять, кто кем открывается.
 var lastUsersSig = '';
 function logUsers(rec, why, prev, who) {
@@ -100,7 +109,7 @@ let indexCache = null;
 function indexHtml() {
   if (indexCache) return indexCache;
   const raw = fs.readFileSync(path.join(PUBLIC, 'index.html'), 'utf8');
-  const inject = TG_SCRIPT + '<script src="/shim.js"></script>';
+  const inject = TG_SCRIPT + '<script src="/merge.js"></script><script src="/shim.js"></script>';
   let html = /<head>/i.test(raw) ? raw.replace(/<head>/i, m => m + inject) : inject + raw;
   // roles.js должен идти после скриптов прототипа: вставляем перед последним </body>
   const tail = '<script src="/roles.js"></script>';
@@ -130,7 +139,7 @@ const server = http.createServer(async (req, res) => {
 
     if (p === '/health') return send(res, 200, { ok: true });
     if (p === '/' || p === '/index.html') return send(res, 200, indexHtml(), 'text/html; charset=utf-8');
-    if (p === '/shim.js' || p === '/roles.js') return send(res, 200, fs.readFileSync(path.join(PUBLIC, p.slice(1))), 'application/javascript; charset=utf-8');
+    if (p === '/shim.js' || p === '/roles.js' || p === '/merge.js') return send(res, 200, fs.readFileSync(path.join(PUBLIC, p.slice(1))), 'application/javascript; charset=utf-8');
     if (p === '/api/me') {
       // Кто открыл приложение: проверенный Telegram-пользователь и признак главного админа.
       const u = TOKEN ? checkInitData(req.headers['x-tg-init-data']) : null;
@@ -146,22 +155,36 @@ const server = http.createServer(async (req, res) => {
       const who = TOKEN ? checkInitData(req.headers['x-tg-init-data']) : null;
       if (REQUIRE_TG && !who) return send(res, 401, { error: 'telegram_only' });
       if (who && who.id) seen.set(String(who.id), { t: Date.now(), vis: req.headers['x-vis'] !== '0' });
+      const lead = who && who.id ? isLeader(String(who.id)) : true;
 
       if (req.method === 'GET') {
         const rec = docs.get(docPath);
         const since = Number(url.searchParams.get('since') || 0);
-        if (rec && since && rec.ts <= since) return send(res, 200, { exists: true, changed: false, ts: rec.ts });
-        return send(res, 200, rec ? { exists: true, changed: true, data: rec.data, ts: rec.ts } : { exists: false });
+        const lh = { 'X-Leader': lead ? '1' : '0' };
+        if (rec && since && rec.ts <= since) return send(res, 200, { exists: true, changed: false, ts: rec.ts }, undefined, lh);
+        return send(res, 200, rec ? { exists: true, changed: true, data: rec.data, ts: rec.ts } : { exists: false }, undefined, lh);
       }
       if (req.method === 'PUT') {
         let body;
         try { body = JSON.parse(await readBody(req)); } catch (e) { return send(res, e.message === 'too_big' ? 413 : 400, { error: 'bad_body' }); }
         if (!body || typeof body.data !== 'object') return send(res, 400, { error: 'bad_body' });
         const prev = docs.get(docPath);
-        const ts = putDoc(docPath, body.data);
-        if (docPath === 'state/main') logUsers({ data: body.data }, 'изменение', prev, who);
-        if (docPath === 'state/main') { try { onState(prev && prev.data, body.data); } catch (e) { console.error('push:', e.message); } }
-        return send(res, 200, { ok: true, ts });
+        let data = body.data, merged = false;
+        if (docPath === 'state/main' && prev && typeof data.j === 'string') {
+          const baseTs = Number(req.headers['x-base-ts'] || 0);
+          if (baseTs && baseTs !== prev.ts && versions.has(baseTs)) {
+            try {
+              const out = merge3(JSON.parse(versions.get(baseTs)), JSON.parse(data.j), JSON.parse(prev.data.j));
+              data = { j: JSON.stringify(out), ts: Date.now() };
+              merged = true;
+            } catch (e) { console.error('Слияние не удалось:', e.message); }
+          }
+        }
+        const ts = putDoc(docPath, data);
+        if (docPath === 'state/main') remember(ts, data);
+        if (docPath === 'state/main') logUsers({ data }, 'изменение', prev, who);
+        if (docPath === 'state/main') { try { onState(prev && prev.data, data); } catch (e) { console.error('push:', e.message); } }
+        return send(res, 200, { ok: true, ts, merged });
       }
       return send(res, 405, { error: 'method' });
     }
@@ -233,6 +256,13 @@ startBot();
 // Если человек прямо сейчас смотрит приложение, пуш не шлём: он видит уведомление внутри.
 // В чате с ботом держим одно сообщение-уведомление: перед новым удаляем прошлое.
 const seen = new Map();        // tgId -> { t, vis }
+// «Ведущий» телефон: только он выполняет системные проверки (таймеры, просрочки), чтобы не было дублей.
+let leader = null;
+function isLeader(id) {
+  const alive = x => { const v = seen.get(x); return v && Date.now() - v.t < 8000; };
+  if (!leader || !alive(leader)) leader = id;
+  return leader === id;
+}
 const sent = new Set();        // ключи уже отправленных уведомлений
 const lastMsg = new Map();     // chatId -> message_id последнего уведомления
 const RDY_HEAD_MS = 20000;
