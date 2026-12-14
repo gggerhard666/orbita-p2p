@@ -105,6 +105,7 @@ const server = http.createServer(async (req, res) => {
       // Кто открыл приложение: проверенный Telegram-пользователь и признак главного админа.
       const u = TOKEN ? checkInitData(req.headers['x-tg-init-data']) : null;
       if (!u || !u.id) return send(res, 200, { tg: false });
+      console.log(`Вход в мини-апп: id ${u.id} @${u.username || '-'}${SUPER_ADMIN && String(u.id) === SUPER_ADMIN ? ' (главный админ)' : ''}`);
       return send(res, 200, { tg: true, id: String(u.id), username: u.username || '', super: !!SUPER_ADMIN && String(u.id) === SUPER_ADMIN });
     }
     if (p === '/api/config') return send(res, 200, { requireTelegram: !!REQUIRE_TG });
@@ -168,6 +169,7 @@ async function startBot() {
         offset = u.update_id + 1;
         const m = u.message;
         if (!m || !m.text) continue;
+        console.log(`Сообщение боту от id ${m.from.id} @${m.from.username || '-'}: ${m.text.slice(0, 20)}`);
         if (/^\/start\b/.test(m.text)) await onStart(m).catch(e => console.error('start:', e.message));
         else if (/^\/id\b/.test(m.text)) await tg('sendMessage', { chat_id: m.chat.id, text: `Ваш Telegram ID: ${m.from.id}` }).catch(() => {});
       }
