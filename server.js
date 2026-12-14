@@ -226,7 +226,9 @@ const server = http.createServer(async (req, res) => {
       const who = TOKEN ? checkInitData(req.headers['x-tg-init-data']) : null;
       if (REQUIRE_TG && !who) return send(res, 401, { error: 'telegram_only' });
       if (who && who.id) seen.set(String(who.id), { t: Date.now(), vis: req.headers['x-vis'] !== '0' });
-      const lead = who && who.id ? isLeader(String(who.id)) : true;
+      const cid = String(req.headers['x-client'] || '').slice(0, 40), lkey = cid ? 'c:' + cid : (who && who.id ? String(who.id) : '');
+      if (lkey) seen.set(lkey, { t: Date.now() });
+      const lead = lkey ? isLeader(lkey) : true;
 
       if (req.method === 'GET') {
         const rec = docs.get(docPath);
@@ -345,7 +347,9 @@ function isLeader(id) {
   return leader === id;
 }
 const sent = new Set();        // ключи уже отправленных уведомлений
-const lastMsg = new Map();     // chatId -> message_id последнего уведомления
+const LASTMSG_FILE = path.join(DATA_DIR, '.lastmsg.json');
+const lastMsg = new Map((() => { try { return Object.entries(JSON.parse(fs.readFileSync(LASTMSG_FILE, 'utf8'))); } catch { return []; } })());
+const saveLastMsg = () => { try { fs.writeFileSync(LASTMSG_FILE, JSON.stringify(Object.fromEntries(lastMsg))); } catch (e) {} };
 const RDY_HEAD_MS = 20000;
 const parseJ = d => { try { return d && d.j ? JSON.parse(d.j) : null; } catch { return null; } };
 const nkey = (who, n) => who + '|' + n.ts + '|' + n.ico + '|' + n.title + '|' + (n.oid || '');
@@ -434,5 +438,6 @@ async function sendPush(chatId, n) {
   if (prev) tg('deleteMessage', { chat_id: chatId, message_id: prev }).catch(() => {});
   const m = await tg('sendMessage', payload);
   lastMsg.set(String(chatId), m.message_id);
+  saveLastMsg();
 }
 process.on('SIGTERM', () => server.close(() => process.exit(0)));

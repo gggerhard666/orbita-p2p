@@ -2,8 +2,9 @@
 // Прототип вызывает window.claude.use('db') и работает с db.doc(path).get/set/onSnapshot.
 (function () {
   var tg = window.Telegram && window.Telegram.WebApp;
+  var CID = Math.random().toString(36).slice(2, 12);
   try { if (tg) { tg.ready(); tg.expand(); } } catch (e) {}
-  function hdr() { var h = { 'Content-Type': 'application/json' }; var d = tg && tg.initData; if (d) h['X-Tg-Init-Data'] = d; h['X-Vis'] = document.hidden ? '0' : '1'; if (window.ORBIT_BASE) h['X-Base-Ts'] = String(window.ORBIT_BASE); return h; }
+  function hdr() { var h = { 'Content-Type': 'application/json' }; var d = tg && tg.initData; if (d) h['X-Tg-Init-Data'] = d; h['X-Vis'] = document.hidden ? '0' : '1'; h['X-Client'] = CID; if (window.ORBIT_BASE) h['X-Base-Ts'] = String(window.ORBIT_BASE); return h; }
   function api(path, opt) {
     return fetch('/api/doc?path=' + encodeURIComponent(path) + (opt && opt.since ? '&since=' + opt.since : ''),
       { method: (opt && opt.method) || 'GET', headers: hdr(), body: opt && opt.body, cache: 'no-store' })
