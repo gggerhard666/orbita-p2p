@@ -1,0 +1,33 @@
+// Орбита P2P: подключает прототип к серверу вместо хранилища платформы Claude.
+// Прототип вызывает window.claude.use('db') и работает с db.doc(path).get/set/onSnapshot.
+(function () {
+  var tg = window.Telegram && window.Telegram.WebApp;
+  try { if (tg) { tg.ready(); tg.expand(); } } catch (e) {}
+  function hdr() { var h = { 'Content-Type': 'application/json' }; var d = tg && tg.initData; if (d) h['X-Tg-Init-Data'] = d; return h; }
+  function api(path, opt) {
+    return fetch('/api/doc?path=' + encodeURIComponent(path) + (opt && opt.since ? '&since=' + opt.since : ''),
+      { method: (opt && opt.method) || 'GET', headers: hdr(), body: opt && opt.body, cache: 'no-store' })
+      .then(function (r) { if (!r.ok) throw new Error('http ' + r.status); return r.json(); });
+  }
+  function snap(j) { return { exists: !!j.exists, metadata: { fromCache: false }, data: function () { return j.data; } }; }
+  function doc(path) {
+    return {
+      get: function () { return api(path).then(snap); },
+      set: function (data) { return api(path, { method: 'PUT', body: JSON.stringify({ data: data }) }).then(function () {}); },
+      onSnapshot: function (cb) {
+        var stop = false, ts = 0, timer;
+        function tick() {
+          if (stop) return;
+          api(path, { since: ts }).then(function (j) {
+            if (j.exists && j.changed !== false) { ts = j.ts; try { cb(snap(j)); } catch (e) {} }
+          }).catch(function () {}).then(function () { if (!stop) timer = setTimeout(tick, document.hidden ? 5000 : 1500); });
+        }
+        tick();
+        return function () { stop = true; clearTimeout(timer); };
+      }
+    };
+  }
+  var db = { doc: doc };
+  window.claude = window.claude || {};
+  window.claude.use = function (name) { return Promise.resolve(name === 'db' ? db : null); };
+})();
