@@ -30,6 +30,14 @@ try {
       if (PATH_RE.test(p)) docs.set(p, JSON.parse(fs.readFileSync(path.join(DATA_DIR, f), 'utf8')));
     } catch (e) { console.error('Не прочитан файл', f, e.message); }
   }
+  // Одноразовая очистка демо-данных (2026-12-14): старт с чистого листа без демо-людей и заявок.
+  const RESET_MARK = path.join(DATA_DIR, '.reset-demo-2026-12-14');
+  if (!fs.existsSync(RESET_MARK)) {
+    for (const f of fs.readdirSync(DATA_DIR)) if (f.endsWith('.json')) fs.unlinkSync(path.join(DATA_DIR, f));
+    docs.clear();
+    fs.writeFileSync(RESET_MARK, new Date().toISOString());
+    console.log('Демо-данные очищены, старт с чистого листа.');
+  }
   console.log(`Данные: ${DATA_DIR}, загружено документов: ${docs.size}`);
 } catch (e) { console.error('Папка данных недоступна:', e.message); }
 

@@ -484,11 +484,9 @@ const mk=(id,r,n,on)=>({id,r,n,on,exp:0,link:'',ld:300000,day:1500000,used:0,max
 let S={role:'sap',tab:'orders',rate:95,rateAt:Date.now(),filter:'feed',ppl:'maker',nid:1042,used:{},log:[],sess:[],sl:[],
  cfg:{roots:'bybit.com',ttl:20,needId:1,tl:5,sup:'@orbit_support'},notes:{min:50000,newOrder:1,sapLogin:1,linkExp:1,bigOnly:0},
  draft:{sum:'',bank:'Сбер',other:'',note:'',pool:'Общий'},sd:{},
- U:[mk('s1','sap','sap_ivan',0),mk('s2','sap','sap_nina',1),mk('m1','maker','maker_alex',0),mk('m2','maker','maker_kir',0),mk('m3','maker','maker_dm',0),mk('m4','maker','maker_ol',0)],
+ U:[],
  orders:[]};
-[['m2',900],['m4',420]].forEach(([id,e])=>{const u=S.U.find(x=>x.id===id);u.on=1;u.exp=e;u.link='https://www.bybit.com/fiat/trade/otc/orderList?orderNo=17'+Array.from({length:17},()=>Math.random()*10|0).join('')});
 const TG={s1:'@ivan_support',s2:'@nina_sup',m1:'@alex_trade',m2:'@kir_p2p',m3:'@dm_exchange',m4:'@olga_usdt'};S.U.forEach(u=>{u.tg=TG[u.id]||'';u.st='ok';u.bn=u.r==='maker'?u.n:'';if(u.r==='sap')u.emp={s1:'001',s2:'002'}[u.id]});
-[['m5','maker','p2p_viktor','@viktor_p2p','https://www.bybit.com/fiat/trade/otc/profile/s8a7f2c1d9e04b/USDT/RUB/item'],['m6','maker','usdt_maria','@maria_usdt','https://www.bybit.com/fiat/trade/otc/profile/s3c91be07a4f52/USDT/RUB/item']].forEach(([id,r,n,tg,bp],i)=>{S.U.push(Object.assign(mk(id,r,n,0),{st:'pending',tg,bn:r==='maker'?n:'',bp,at:Date.now()-(i+1)*47*6e4}))});
 const MS=()=>{const c=S.cfg.mainSap;if(c&&S.U.some(u=>u.id===c))return c;const m=S.U.find(u=>u.r==='sap'&&u.st==='ok'&&u.n.toLowerCase()==='mars');return m?m.id:'s1'};
 const me=()=>S.U.find(u=>u.id==={sap:S.sid||MS(),maker:S.mid||'m1'}[S.role]);
 function setH(el,h){if(!el)return;if(el._h!==h){el._h=h;el.innerHTML=h}}
@@ -965,7 +963,6 @@ function flushMq(){S.mq=[];return;if(S.role!=='maker'||!S.mq.length)return;const
 
 const RDY_HEAD=20,rdyHold=(u,o)=>o.st==='feed'&&!rdyM(u,o)&&Date.now()-(o.at||0)<RDY_HEAD*1000&&S.U.some(x=>x.r==='maker'&&x!==u&&rdyM(x,o));
 const rdyM=(u,o)=>!!(u&&u.ready&&u.on&&u.exp>0&&!rs(u)&&o.sum>=u.ready.min&&o.sum<=u.ready.max),rdyN=o=>S.U.filter(u=>u.r==='maker'&&rdyM(u,o)).length;
-[[3000,'Сбер','',14],[4500,'Альфа','',6]].forEach(([sum,bank,note,m])=>S.orders.push({id:0,sum,bank,note,pool:'Общий',st:'feed',msgs:[],files:[],paid:0,sid:'s2',sap:'sap_nina',at:Date.now()-m*6e4,rate:95}));
 const kf=n=>n>=1000?(Math.round(n/100)/10).toString().replace('.',',')+'К':fm(n);
 const RDI='<svg class="rdi" viewBox="0 0 32 32"><defs><linearGradient id="rdg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff2b8"/><stop offset=".5" stop-color="#ffcf4d"/><stop offset="1" stop-color="#f29b1d"/></linearGradient></defs><rect x="2" y="8" width="19" height="13.5" rx="3" fill="none" stroke="currentColor" stroke-width="1.9" opacity=".85"/><path d="M2 12.6h19M5.5 17.6h5" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" opacity=".85"/><path class="rdb" d="M24.8 3 15.2 17.6h6.4L18.8 29l11-15.8h-6.6L26.6 3z" fill="url(#rdg)" stroke="#1a1408" stroke-width="1.3" stroke-linejoin="round"/></svg>';
 function rdyBadge(o){if(o.st==='work'&&o.rdy)return'<div class="rdyb">'+RDI+'По готовым реквизитам</div>';if(o.st!=='feed')return'';
@@ -995,9 +992,6 @@ function showPush(n){const ns=NS();if(ns.snd&&!chOff(n.ico)){if(n.ico==='💚')c
  e.innerHTML=`<span class="av ico">${n.ico}</span><span class="tx"><b>${esc(n.title)} <small>${hm(n.ts)}</small></b>${esc(n.text)}</span>`;$('#toast').append(e);setTimeout(()=>e.remove(),6000)}
 function inOpen(i){const n=me().inbox[i];n.rd=1;hd();if(!goN(n))inbox()}
 S.dm={};S.dmr={};
-{const t=Date.now();S.dm['m1:s2']=[{f:'s2',t:'Привет! Сегодня в сессии до 21:00, заявки будут каждые 10–15 минут',ts:t-95*6e4},{f:'m1',t:'Принял, буду онлайн',ts:t-93*6e4}];
- S.dm['m1:sup']=[{f:'sup',t:'Здравствуйте! Это поддержка Орбита P2P. Пишите сюда по любым вопросам: сделки, оплата, доступ.',ts:t-26*36e5}];
- S.dm['m3:sup']=[{f:'m3',t:'Не могу обновить ссылку, пишет что ордер уже использован',ts:t-12*6e4}];S.dm['m4:sup']=[{f:'m4',t:'Добрый вечер, по сделке вчера не пришёл чек',ts:t-40*6e4},{f:'m4',t:'Номер сделки уточню',ts:t-38*6e4}];S.dm['s2:sup']=[{f:'s2',t:'Мерчант долго не выдаёт реквизиты, можно проверить?',ts:t-5*6e4}]}
 const dmP=k=>k.split(':'),dmWho=()=>S.role==='admin'?'sup':(me()||{}).id;
 function dmUnrK(k){const w=dmWho(),L=S.dm[k]||[],r=S.dmr[w+'|'+k]||0;return L.filter(m=>m.f!==w&&m.ts>r).length}
 function dmKeys(){const u=me(),R=S.role;if(R==='admin')return Object.keys(S.dm).filter(k=>k.endsWith(':sup'));if(!u)return[];
@@ -1026,7 +1020,7 @@ function supList(){const ks=supK().sort((x,y)=>(dmUnrK(y)-dmUnrK(x))||((S.dm[y].
 function dealChats(){const L=S.orders.filter(o=>o.st==='work').sort((a,b)=>(b.tk||0)-(a.tk||0));
  op(`<h2>Чаты сделок</h2><div class="mut" style="margin-bottom:10px">Активных сделок: ${L.length}</div>${L.length?L.map(o=>{const late=!o.req&&o.tk&&Date.now()-o.tk>=TL();return`<div class="dmr" onclick="deal(${o.id})"><span class="dav" style="font-size:13px">#${String(o.id).slice(-3)}</span><span class="dmt"><b>${fm(o.sum)} ₽ · ${esc(o.bank)}</b><span class="mut">${esc(o.maker||'—')} ↔ ${esc(o.sap||'—')}</span><span class="mut">${o.msgs.length?esc(o.msgs[o.msgs.length-1]):'Сообщений нет'}</span></span><span class="dmm"><span class="tag ${late?'e':o.req?'':'w'}">${late?'просрочка':o.req?'реквизиты ✓':'ждём реквизиты'}</span><span class="mut">💬 ${o.msgs.length}</span></span></div>`}).join(''):'<div class="card mut">Сейчас нет активных сделок</div>'}`)}
 S.cfg.chan='@orbit_channel';S.pd={kind:'app',to:'all',title:'',text:''};
-{const t=Date.now();S.posts=[{id:2,ts:t-50*6e4,kind:'chan',to:'all',title:'Новый пост в канале',text:'Обновили правила выдачи реквизитов и режима «Готовые реквизиты». Обязательно ознакомьтесь.'},{id:1,ts:t-27*36e5,kind:'app',to:'maker',title:'Курс в выходные',text:'В субботу и воскресенье курс обновляется дважды: в 10:00 и в 18:00.'}];S.pid=2}
+S.posts=[];S.pid=0
 const myPosts=()=>{const u=me();if(!u)return[];return S.posts.filter(p=>p.to==='all'||p.to===u.r)};
 function postRead(u,p){return(u.prd=u.prd||{})[p.id]}
 function unrP(){const u=me();return u?myPosts().filter(p=>!postRead(u,p)).length:0}
@@ -1159,7 +1153,6 @@ setInterval(()=>{if(!(Date.now()/1000|0)%60)tkDecay();S.U.forEach(u=>{if(u.r==='
  if(u.exp<=0){u.on=0;sClose(u);sapsN('⚪','Мерчант '+u.n+' ушёл с линии','Ссылка устарела');notify('link',u.n+' больше не онлайн: ссылка устарела',0);
   if(u.id==='m1'){u.notice='🔴 Вы больше не онлайн: ссылка устарела. Обновите её, чтобы вернуться на линию.';info('m1','🔴','Вы ушли в офлайн','Ссылка устарела. Обновите её, чтобы вернуться на линию');if(S.role==='maker')render()}}}});
  guard();hd();tickDeal();if(!regNeed()&&S.tab==='orders'&&(S.filter==='work'||S.role==='maker'&&S.filter==='feed')&&!$('#sh').classList.contains('show')&&document.activeElement.tagName!=='INPUT')setH($('#v'),vtop()+orders())},1000);
-setInterval(()=>{const m=S.U.find(x=>x.r==='maker'&&x.id!=='m1'&&x.st==='ok'&&!x.on&&!rs(x));if(m){sOpen(m);m.on=1;m.exp=S.cfg.ttl*60;m.link='https://www.bybit.com/fiat/trade/otc/orderList?orderNo=17'+Array.from({length:17},()=>Math.random()*10|0).join('')}},30000);
 seed();tkDecay();render();
 </script></body></html>
 
