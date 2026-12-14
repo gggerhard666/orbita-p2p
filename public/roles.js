@@ -16,7 +16,11 @@
   function apply(me) {
     if (!me) return;
     S.tab = 'orders'; S.nav = []; S.navK = null;
-    if (me.super) { S.role = 'admin'; return; }
+    if (me.super) {
+      // Главный админ не может быть привязан к чужому профилю (например, если регистрировал кого-то из демо-режима).
+      S.U.forEach(function (x) { if (x.tgId === String(me.id)) delete x.tgId; });
+      S.role = 'admin'; return;
+    }
     var id = String(me.id), un = me.username ? '@' + me.username.toLowerCase() : '';
     var u = S.U.find(function (x) { return x.tgId === id; }) ||
             (un && S.U.find(function (x) { return !x.tgId && (x.tg || '').toLowerCase() === un; }));

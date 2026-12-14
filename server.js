@@ -39,10 +39,19 @@ try {
     console.log('Демо-данные очищены, старт с чистого листа.');
   }
   console.log(`Данные: ${DATA_DIR}, загружено документов: ${docs.size}`);
+  // Профиль не может быть привязан к Telegram ID главного админа: такие привязки снимаем.
+  try {
+    const rec = docs.get('state/main'), o = rec && rec.data && rec.data.j ? JSON.parse(rec.data.j) : null;
+    if (o && SUPER_ADMIN && (o.U || []).some(u => u.tgId === SUPER_ADMIN)) {
+      o.U.forEach(u => { if (u.tgId === SUPER_ADMIN) delete u.tgId; });
+      putDoc('state/main', { j: JSON.stringify(o), ts: Date.now() });
+      console.log('Снята ошибочная привязка профиля к Telegram ID главного админа.');
+    }
+  } catch (e) { console.error('Проверка привязок:', e.message); }
   logUsers(docs.get('state/main'), 'при запуске');
 } catch (e) { console.error('Папка данных недоступна:', e.message); }
 
-let lastTs = 0;
+var lastTs = 0;
 // Короткая сводка людей в логах: помогает понять, кто кем открывается.
 var lastUsersSig = '';
 function logUsers(rec, why, prev, who) {
@@ -56,7 +65,7 @@ function logUsers(rec, why, prev, who) {
   } catch (e) {}
 }
 function putDoc(p, data) {
-  const ts = Math.max(Date.now(), lastTs + 1); lastTs = ts;
+  const ts = Math.max(Date.now(), (lastTs || 0) + 1); lastTs = ts;
   const rec = { data, ts };
   docs.set(p, rec);
   const tmp = fileOf(p) + '.' + ts + '.tmp';

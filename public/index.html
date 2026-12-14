@@ -584,7 +584,7 @@ function regView(){const u=me(),f=S.rg,s=u&&u.st;
  <div id="rgE" class="errh" style="display:none"></div><div style="height:12px"></div><button class="p go" onclick="regSend()">Отправить на проверку</button></div>
  <div class="mut" style="padding:0 4px">Дальше: админ проверяет данные и подтверждает профиль. После этого вы добавляете активную ссылку на ордер и выходите онлайн.</div>`}
 function regSend(){const f=S.rg,u=me(),e=chkP(f.tg,f.bn,f.bp,1,u);if(e){const h=$('#rgE');h.textContent=e;h.style.display='block';return}
- const d={st:'pending',tg:'@'+f.tg.trim().replace(/^@/,''),bn:f.bn.trim(),n:f.bn.trim(),bp:f.bp.trim(),at:Date.now(),rr:''};if(window.ORBIT_ME&&ORBIT_ME.id)d.tgId=String(ORBIT_ME.id);
+ const d={st:'pending',tg:'@'+f.tg.trim().replace(/^@/,''),bn:f.bn.trim(),n:f.bn.trim(),bp:f.bp.trim(),at:Date.now(),rr:''};if(window.ORBIT_ME&&ORBIT_ME.id&&!ORBIT_ME.super)d.tgId=String(ORBIT_ME.id);
  if(u)Object.assign(u,d);else{const id='m'+Date.now().toString(36);S.U.push(Object.assign(mk(id,'maker',d.n,0),d));S.mid=S.newId=id}
  S.log.unshift(hm(Date.now())+' · Заявка на регистрацию мерчанта '+d.n);info('admin','🆕','Заявка на регистрацию мерчанта',d.n+' · '+d.tg);toast('Заявка отправлена на проверку');render()}
 function pCard(u){const M=u.r==='maker',lk=(h,t)=>`<a class="tgl" style="font-size:13px;word-break:break-all" href="${esc(h)}" target="_blank" rel="noopener noreferrer">${esc(t)}</a>`;
