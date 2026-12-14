@@ -31,3 +31,13 @@
   window.claude = window.claude || {};
   window.claude.use = function (name) { return Promise.resolve(name === 'db' ? db : null); };
 })();
+
+// Кто открыл приложение (проверяет сервер по подписи Telegram).
+(function () {
+  var tg = window.Telegram && window.Telegram.WebApp, d = tg && tg.initData;
+  window.ORBIT_ME_READY = !d ? Promise.resolve(null) : fetch('/api/me', { headers: { 'X-Tg-Init-Data': d }, cache: 'no-store' })
+    .then(function (r) { return r.json(); })
+    .then(function (j) { return j && j.tg ? j : null; })
+    .catch(function () { return null; })
+    .then(function (me) { window.ORBIT_ME = me; return me; });
+})();

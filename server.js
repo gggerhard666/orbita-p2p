@@ -71,7 +71,11 @@ function indexHtml() {
   if (indexCache) return indexCache;
   const raw = fs.readFileSync(path.join(PUBLIC, 'index.html'), 'utf8');
   const inject = TG_SCRIPT + '<script src="/shim.js"></script>';
-  indexCache = /<head>/i.test(raw) ? raw.replace(/<head>/i, m => m + inject) : inject + raw;
+  let html = /<head>/i.test(raw) ? raw.replace(/<head>/i, m => m + inject) : inject + raw;
+  // roles.js должен идти после скриптов прототипа: вставляем перед последним </body>
+  const tail = '<script src="/roles.js"></script>';
+  const at = html.toLowerCase().lastIndexOf('</body>');
+  indexCache = at >= 0 ? html.slice(0, at) + tail + html.slice(at) : html + tail;
   return indexCache;
 }
 
@@ -96,7 +100,13 @@ const server = http.createServer(async (req, res) => {
 
     if (p === '/health') return send(res, 200, { ok: true });
     if (p === '/' || p === '/index.html') return send(res, 200, indexHtml(), 'text/html; charset=utf-8');
-    if (p === '/shim.js') return send(res, 200, fs.readFileSync(path.join(PUBLIC, 'shim.js')), 'application/javascript; charset=utf-8');
+    if (p === '/shim.js' || p === '/roles.js') return send(res, 200, fs.readFileSync(path.join(PUBLIC, p.slice(1))), 'application/javascript; charset=utf-8');
+    if (p === '/api/me') {
+      // Кто открыл приложение: проверенный Telegram-пользователь и признак главного админа.
+      const u = TOKEN ? checkInitData(req.headers['x-tg-init-data']) : null;
+      if (!u || !u.id) return send(res, 200, { tg: false });
+      return send(res, 200, { tg: true, id: String(u.id), username: u.username || '', super: !!SUPER_ADMIN && String(u.id) === SUPER_ADMIN });
+    }
     if (p === '/api/config') return send(res, 200, { requireTelegram: !!REQUIRE_TG });
 
     if (p === '/api/doc') {
