@@ -8,8 +8,11 @@
     return fetch('/api/doc?path=' + encodeURIComponent(path) + (opt && opt.since ? '&since=' + opt.since : ''),
       { method: (opt && opt.method) || 'GET', headers: hdr(), body: opt && opt.body, cache: 'no-store' })
       .then(function (r) {
-        if (!r.ok) throw new Error('http ' + r.status);
+        if (!r.ok && r.status !== 409) throw new Error('http ' + r.status);
         var ld = r.headers.get('X-Leader'); if (ld != null) window.ORBIT_LEADER = ld === '1';
+        var av = r.headers.get('X-App-Ver');
+        if (av) { if (!window.ORBIT_VER) window.ORBIT_VER = av; else if (av !== window.ORBIT_VER && !window.ORBIT_RELOADING) { window.ORBIT_RELOADING = 1; setTimeout(function () { location.reload(); }, 300); } }
+        if (r.status === 409) return r.json().then(function (j) { var e = new Error('conflict'); e.conflict = j; throw e; });
         return r.json();
       });
   }
@@ -18,13 +21,17 @@
     return {
       get: function () { return api(path).then(snap); },
       set: function (data) {
-        return api(path, { method: 'PUT', body: JSON.stringify({ data: data }) }).then(function (j) {
-          // Сервер склеил наши изменения с чужими: забираем общий результат при следующем опросе.
-          if (j && j.merged) force[path] = 1; else if (j && j.ts && path === 'state/main') window.ORBIT_BASE = j.ts;
-        });
+        var st = path === 'state/main';
+        var body = st ? { data: data, base: { ts: window.ORBIT_BASE || 0, j: window.ORBIT_BASEJ || null } } : { data: data };
+        return api(path, { method: 'PUT', body: JSON.stringify(body) }).then(function (j) {
+          // Сервер склеил наши изменения с чужими: забираем общий результат сразу.
+          if (j && j.merged) { force[path] = 1; kick(path); }
+          else if (j && j.ts && st) { window.ORBIT_BASE = j.ts; window.ORBIT_BASEJ = data.j; }
+        }, function (e) { if (e && e.conflict && e.conflict.reload && !window.ORBIT_RELOADING) { window.ORBIT_RELOADING = 1; location.reload(); } throw e; });
       },
       onSnapshot: function (cb) {
         var stop = false, ts = 0, timer;
+        kicks[path] = function () { clearTimeout(timer); tick(); };
         function tick() {
           if (stop) return;
           if (force[path]) { force[path] = 0; ts = 0; }
@@ -37,7 +44,8 @@
       }
     };
   }
-  var force = {};
+  var force = {}, kicks = {};
+  function kick(p) { if (kicks[p]) setTimeout(kicks[p], 30); }
   var db = { doc: doc };
   window.claude = window.claude || {};
   window.claude.use = function (name) { return Promise.resolve(name === 'db' ? db : null); };

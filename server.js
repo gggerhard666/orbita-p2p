@@ -54,6 +54,21 @@ try {
 
 var lastTs = 0;
 // История последних версий общего состояния: нужна для слияния изменений с разных телефонов.
+const RANK = { feed: 0, work: 1, done: 2, cnl: 2 };
+function guardOrders(cur, inc) {
+  if (!cur || !inc || !Array.isArray(cur.orders) || !Array.isArray(inc.orders)) return null;
+  const byId = new Map(cur.orders.map(o => [o.id, o]));
+  let fixed = 0;
+  inc.orders = inc.orders.map(o => {
+    const c = o && byId.get(o.id);
+    if (!c || c.sid !== o.sid) return o;
+    const rc = RANK[c.st] ?? 0, ro = RANK[o.st] ?? 0;
+    if (ro < rc || (rc === 1 && ro === 1 && c.muid && o.muid && c.muid !== o.muid)) { fixed++; return c; }
+    return o;
+  });
+  if (fixed) console.log('Защита заявок: не дал откатить', fixed);
+  return fixed ? inc : null;
+}
 var versions = new Map(); // ts -> j
 function remember(ts, data) {
   if (!data || typeof data.j !== 'string') return;
@@ -106,6 +121,7 @@ function checkInitData(initData) {
 const PUBLIC = path.join(__dirname, 'public');
 const TG_SCRIPT = '<script src="https://telegram.org/js/telegram-web-app.js"></script>';
 let indexCache = null;
+const APP_VER = (() => { try { const c = require('crypto').createHash('sha1'); ['public/index.html', 'public/shim.js', 'public/roles.js', 'public/merge.js'].forEach(f => c.update(fs.readFileSync(path.join(__dirname, f)))); return c.digest('hex').slice(0, 12); } catch (e) { return String(Date.now()); } })();
 function indexHtml() {
   if (indexCache) return indexCache;
   const raw = fs.readFileSync(path.join(PUBLIC, 'index.html'), 'utf8');
@@ -160,7 +176,7 @@ const server = http.createServer(async (req, res) => {
       if (req.method === 'GET') {
         const rec = docs.get(docPath);
         const since = Number(url.searchParams.get('since') || 0);
-        const lh = { 'X-Leader': lead ? '1' : '0' };
+        const lh = { 'X-Leader': lead ? '1' : '0', 'X-App-Ver': APP_VER };
         if (rec && since && rec.ts <= since) return send(res, 200, { exists: true, changed: false, ts: rec.ts }, undefined, lh);
         return send(res, 200, rec ? { exists: true, changed: true, data: rec.data, ts: rec.ts } : { exists: false }, undefined, lh);
       }
@@ -171,14 +187,24 @@ const server = http.createServer(async (req, res) => {
         const prev = docs.get(docPath);
         let data = body.data, merged = false;
         if (docPath === 'state/main' && prev && typeof data.j === 'string') {
-          const baseTs = Number(req.headers['x-base-ts'] || 0);
-          if (baseTs && baseTs !== prev.ts && versions.has(baseTs)) {
+          const base = body.base && typeof body.base === 'object' ? body.base : null;
+          const baseTs = Number((base && base.ts) || req.headers['x-base-ts'] || 0);
+          // Старая версия приложения (без слияния) больше не может перезаписывать общие данные.
+          if (!base || !baseTs) return send(res, 409, { error: 'old_client', reload: true });
+          if (baseTs !== prev.ts) {
+            const baseJ = versions.get(baseTs) || (typeof base.j === 'string' ? base.j : null);
+            if (!baseJ) return send(res, 409, { error: 'no_base', reload: true });
             try {
-              const out = merge3(JSON.parse(versions.get(baseTs)), JSON.parse(data.j), JSON.parse(prev.data.j));
+              const out = merge3(JSON.parse(baseJ), JSON.parse(data.j), JSON.parse(prev.data.j));
               data = { j: JSON.stringify(out), ts: Date.now() };
               merged = true;
-            } catch (e) { console.error('Слияние не удалось:', e.message); }
+            } catch (e) { console.error('Слияние не удалось:', e.message); return send(res, 409, { error: 'merge_failed' }); }
           }
+          // Защита: заявка никогда не откатывается назад (взята → ожидание, закрыта → в работе).
+          try {
+            const g = guardOrders(JSON.parse(prev.data.j), JSON.parse(data.j));
+            if (g) { data = { j: JSON.stringify(g), ts: Date.now() }; merged = true; }
+          } catch (e) { console.error('Защита заявок:', e.message); }
         }
         const ts = putDoc(docPath, data);
         if (docPath === 'state/main') remember(ts, data);
