@@ -121,6 +121,50 @@ function checkInitData(initData) {
 const PUBLIC = path.join(__dirname, 'public');
 const TG_SCRIPT = '<script src="https://telegram.org/js/telegram-web-app.js"></script>';
 let indexCache = null;
+// ---------- Скачивание файлов (чеков) по подписанной ссылке ----------
+const DL_SECRET = TOKEN || crypto.randomBytes(16).toString('hex');
+const dlSig = key => crypto.createHmac('sha256', DL_SECRET).update('dl:' + key).digest('hex').slice(0, 32);
+function jpegSize(b) {
+  let i = 2;
+  while (i < b.length) {
+    if (b[i] !== 0xFF) return null;
+    const m = b[i + 1], len = b.readUInt16BE(i + 2);
+    if (m >= 0xC0 && m <= 0xCF && m !== 0xC4 && m !== 0xC8 && m !== 0xCC) return { h: b.readUInt16BE(i + 5), w: b.readUInt16BE(i + 7), c: b[i + 9] };
+    i += 2 + len;
+  }
+  return null;
+}
+function jpegToPdf(jpg) {
+  const sz = jpegSize(jpg); if (!sz) return null;
+  const W = 595, H = Math.round(595 * sz.h / sz.w); // ширина A4, высота по картинке
+  const cs = sz.c === 1 ? '/DeviceGray' : sz.c === 4 ? '/DeviceCMYK' : '/DeviceRGB';
+  const parts = [], offs = []; let len = 0;
+  const add = x => { const b = Buffer.isBuffer(x) ? x : Buffer.from(x, 'latin1'); parts.push(b); len += b.length; };
+  const obj = (n, body) => { offs[n] = len; add(n + ' 0 obj\n'); body(); add('\nendobj\n'); };
+  add('%PDF-1.4\n%\xE2\xE3\xCF\xD3\n');
+  obj(1, () => add('<< /Type /Catalog /Pages 2 0 R >>'));
+  obj(2, () => add('<< /Type /Pages /Kids [3 0 R] /Count 1 >>'));
+  obj(3, () => add(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /XObject << /Im0 4 0 R >> >> /Contents 5 0 R >>`));
+  obj(4, () => { add(`<< /Type /XObject /Subtype /Image /Width ${sz.w} /Height ${sz.h} /ColorSpace ${cs} /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpg.length} >>\nstream\n`); add(jpg); add('\nendstream'); });
+  const cnt = `q ${W} 0 0 ${H} 0 0 cm /Im0 Do Q`;
+  obj(5, () => add(`<< /Length ${cnt.length} >>\nstream\n${cnt}\nendstream`));
+  const x = len;
+  add('xref\n0 6\n0000000000 65535 f \n' + [1, 2, 3, 4, 5].map(n => String(offs[n]).padStart(10, '0') + ' 00000 n \n').join(''));
+  add(`trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${x}\n%%EOF\n`);
+  return Buffer.concat(parts);
+}
+function serveDl(res, key, q) {
+  if (!/^[A-Za-z0-9_-]{1,80}$/.test(key) || q.get('s') !== dlSig(key)) return send(res, 403, 'Ссылка недействительна', 'text/plain; charset=utf-8');
+  const rec = docs.get('files/' + key), d = rec && rec.data && rec.data.d;
+  const m = typeof d === 'string' && d.match(/^data:([^;,]*)(;base64)?,(.*)$/s);
+  if (!m) return send(res, 404, 'Файл не найден', 'text/plain; charset=utf-8');
+  let buf = m[2] ? Buffer.from(m[3], 'base64') : Buffer.from(decodeURIComponent(m[3])), type = m[1] || 'application/octet-stream';
+  let name = (q.get('n') || 'file').replace(/[\\/:*?"<>|\r\n]+/g, '_').slice(0, 120);
+  if (q.get('pdf') === '1' && /jpe?g/.test(type)) { const pdf = jpegToPdf(buf); if (pdf) { buf = pdf; type = 'application/pdf'; name = name.replace(/\.[a-z0-9]{2,5}$/i, '') + '.pdf'; } }
+  res.writeHead(200, { 'Content-Type': type, 'Content-Length': buf.length, 'Cache-Control': 'private, max-age=600',
+    'Content-Disposition': `attachment; filename="${name.replace(/[^\x20-\x7e]/g, '_')}"; filename*=UTF-8''${encodeURIComponent(name)}` });
+  res.end(buf);
+}
 const APP_VER = (() => { try { const c = require('crypto').createHash('sha1'); ['public/index.html', 'public/shim.js', 'public/roles.js', 'public/merge.js'].forEach(f => c.update(fs.readFileSync(path.join(__dirname, f)))); return c.digest('hex').slice(0, 12); } catch (e) { return String(Date.now()); } })();
 function indexHtml() {
   if (indexCache) return indexCache;
@@ -162,6 +206,17 @@ const server = http.createServer(async (req, res) => {
       if (!u || !u.id) return send(res, 200, { tg: false });
       console.log(`Вход в мини-апп: id ${u.id} @${u.username || '-'}${SUPER_ADMIN && String(u.id) === SUPER_ADMIN ? ' (главный админ)' : ''}`);
       return send(res, 200, { tg: true, id: String(u.id), username: u.username || '', super: !!SUPER_ADMIN && String(u.id) === SUPER_ADMIN });
+    }
+    if (p.startsWith('/dl/')) return serveDl(res, p.slice(4), url.searchParams);
+    if (p === '/api/dlsign') {
+      const who = TOKEN ? checkInitData(req.headers['x-tg-init-data']) : null;
+      if (REQUIRE_TG && !who) return send(res, 401, { error: 'telegram_only' });
+      const key = url.searchParams.get('key') || '';
+      if (!/^[A-Za-z0-9_-]{1,80}$/.test(key)) return send(res, 400, { error: 'bad_key' });
+      if (!docs.has('files/' + key)) return send(res, 404, { error: 'not_found' });
+      const qs = new URLSearchParams({ s: dlSig(key), n: url.searchParams.get('n') || 'file', pdf: url.searchParams.get('pdf') || '0' });
+      const base = WEBAPP_URL.startsWith('http') ? WEBAPP_URL : `http://${req.headers.host}/`;
+      return send(res, 200, { url: base + 'dl/' + key + '?' + qs });
     }
     if (p === '/api/config') return send(res, 200, { requireTelegram: !!REQUIRE_TG });
 
@@ -296,7 +351,9 @@ const parseJ = d => { try { return d && d.j ? JSON.parse(d.j) : null; } catch { 
 const nkey = (who, n) => who + '|' + n.ts + '|' + n.ico + '|' + n.title + '|' + (n.oid || '');
 const watching = tgId => { const x = seen.get(String(tgId)); return !!(x && x.vis && Date.now() - x.t < 4500); };
 const restricted = u => !!(u && u.until && u.until > Date.now());
-const readyFor = (u, o) => !!(u && u.r === 'maker' && u.ready && u.on && u.exp > 0 && !restricted(u) && o.sum >= u.ready.min && o.sum <= u.ready.max);
+const onlineM = u => !!(u && u.r === 'maker' && u.on && (u.expAt || 0) > Date.now());
+const readyFor = (u, o) => !!(u && onlineM(u) && u.ready && !restricted(u) && o.sum >= u.ready.min && o.sum <= u.ready.max);
+const fmt = n => Number(n || 0).toLocaleString('ru-RU');
 
 function onState(prevData, newData) {
   if (!TOKEN) return;
@@ -315,12 +372,31 @@ function onState(prevData, newData) {
       const k = nkey(u.id, n);
       if (old.has(k) || sent.has(k) || !fresh(n)) continue;
       sent.add(k);
-      let delay = 0;
-      if (n.ico === '🆕' && n.oid) {
-        const o = (B.orders || []).find(x => x.id === n.oid);
-        if (o && !readyFor(u, o) && (B.U || []).some(x => x !== u && readyFor(x, o))) delay = Math.max(0, RDY_HEAD_MS - (Date.now() - (o.at || Date.now())));
+      if (n.ico === '🆕' || n.ico === '🤝') continue; // эти пуши сервер шлёт сам (ниже), даже если у отправителя закрыто приложение
+      schedulePush(u.tgId, n, 0, u);
+    }
+  }
+  // Новая заявка → всем подтверждённым мерчантам без ограничения; взятие → покупателю.
+  if (A) {
+    const prevO = new Map((A.orders || []).map(o => [o.id, o]));
+    for (const o of B.orders || []) {
+      const was = prevO.get(o.id);
+      if (!was && o.st === 'feed' && Date.now() - (o.at || 0) < 120000) {
+        for (const u of B.U || []) {
+          if (u.r !== 'maker' || u.st !== 'ok' || restricted(u) || !pushOn(u.id)) continue;
+          if (!u.tgId) { console.log(`Пуш пропущен (новая заявка #${o.id}): мерчант ${u.tg || u.id} ещё не открывал мини-апп`); continue; }
+          const k = 'new|' + o.id + '|' + u.id; if (sent.has(k)) continue; sent.add(k);
+          const delay = !readyFor(u, o) && (B.U || []).some(x => x !== u && readyFor(x, o)) ? Math.max(0, RDY_HEAD_MS - (Date.now() - (o.at || Date.now()))) : 0;
+          schedulePush(u.tgId, { ico: '🆕', title: 'Новая заявка #' + o.id, text: fmt(o.sum) + ' ₽ · ' + (o.bank || '') + (onlineM(u) ? '' : '\nЗайдите онлайн, чтобы взять'), oid: o.id }, delay, u);
+        }
       }
-      schedulePush(u.tgId, n, delay);
+      if (was && was.st === 'feed' && o.st === 'work') {
+        const b = (B.U || []).find(x => x.id === o.sid);
+        if (!b || !pushOn(b.id)) continue;
+        if (!b.tgId) { console.log(`Пуш пропущен (взяли #${o.id}): покупатель ${b.tg || b.id} ещё не открывал мини-апп`); continue; }
+        const k = 'take|' + o.id + '|' + (o.muid || ''); if (sent.has(k)) continue; sent.add(k);
+        schedulePush(b.tgId, { ico: '🤝', title: 'Мерчант ' + (o.maker || '') + ' взял заявку', text: '#' + o.id + ' · ' + fmt(o.sum) + ' ₽ · ' + (o.bank || '') + '. Ждите реквизиты', oid: o.id }, 0, b);
+      }
     }
   }
   for (const [rid, L] of Object.entries(B.ib || {})) {
@@ -330,21 +406,23 @@ function onState(prevData, newData) {
       const k = nkey('ib:' + rid, n);
       if (old.has(k) || sent.has(k) || !fresh(n)) continue;
       sent.add(k);
-      schedulePush(chat, n, 0);
+      schedulePush(chat, n, 0, { tg: rid === 'admin' ? 'главный админ' : rid });
     }
   }
   if (sent.size > 5000) { const keep = [...sent].slice(-2000); sent.clear(); keep.forEach(k => sent.add(k)); }
 }
 
-function schedulePush(chatId, n, delay) {
+function schedulePush(chatId, n, delay, who) {
+  const nm = (who && (who.tg || who.n || who.id)) || '';
   setTimeout(() => {
     if (n.ico === '🆕' && n.oid) { // заявку уже взяли за время ожидания: не беспокоим
       const st = parseJ((docs.get('state/main') || {}).data);
       const o = st && (st.orders || []).find(x => x.id === n.oid);
-      if (o && o.st !== 'feed') return;
+      if (o && o.st !== 'feed') return console.log(`Пуш отменён (заявку #${n.oid} уже взяли): ${nm} ${chatId}`);
     }
-    if (watching(chatId)) return;
-    sendPush(chatId, n).catch(e => console.error('push', chatId, e.message));
+    if (watching(chatId)) return console.log(`Пуш не нужен (приложение открыто): ${nm} ${chatId} · ${n.title}`);
+    sendPush(chatId, n).then(() => console.log(`Пуш отправлен: ${nm} ${chatId} · ${n.ico} ${n.title}`))
+      .catch(e => console.error(`Пуш НЕ отправлен: ${nm} ${chatId} · ${e.message}${/blocked|initiate|not found/i.test(e.message) ? ' (пользователь не нажал /start в боте или заблокировал бота)' : ''}`));
   }, delay);
 }
 
