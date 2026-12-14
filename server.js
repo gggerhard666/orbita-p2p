@@ -44,7 +44,7 @@ try {
 
 let lastTs = 0;
 // Короткая сводка людей в логах: помогает понять, кто кем открывается.
-let lastUsersSig = '';
+var lastUsersSig = '';
 function logUsers(rec, why, prev, who) {
   try {
     const o = rec && rec.data && rec.data.j ? JSON.parse(rec.data.j) : null;
