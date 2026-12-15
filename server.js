@@ -239,6 +239,7 @@ async function expandBybit(short) {
       }
       break;
     }
+    try { const q = new URL(cur).searchParams, w = q.get('by_web_link') || q.get('web_link') || q.get('url'); if (w) { const wu = new URL(w); if (wu.protocol === 'https:' && BYBIT_HOST(wu.hostname)) cur = wu.href; } } catch (_) {}
     const ok = cur !== short && last < 400;
     r = ok ? { ok: true, url: cur, hops } : { ok: false, status: last, url: short };
   } catch (e) { r = { ok: false, error: String(e.name || e.message || e).slice(0, 60), url: short }; }
