@@ -57,6 +57,14 @@ var lastTs = 0;
 // История последних версий общего состояния: нужна для слияния изменений с разных телефонов.
 const RANK = { feed: 0, work: 1, done: 2, cnl: 2 };
 const SAFE_SHORT = /^https:\/\/i\.bybit\.com\/[A-Za-z0-9]{5,16}\/?$/, SAFE_LONG = /^https:\/\/www\.bybit\.com(\/[a-z]{2}(-[A-Z]{2})?)?\/(fiat\/trade\/otc|p2p)(\/[A-Za-z0-9_-]+)*\/?(\?[A-Za-z0-9_-]+=[A-Za-z0-9_.-]*(&[A-Za-z0-9_-]+=[A-Za-z0-9_.-]*)*)?$/, safeLink = u => typeof u === 'string' && u.length <= 300 && (SAFE_SHORT.test(u) || SAFE_LONG.test(u));
+const dangSent = new Map();
+function dangerAlert(key, text) { // тревога главному админу в Telegram: отдельным сообщением, не удаляется следующими пушами
+  if (dangSent.has(key) && Date.now() - dangSent.get(key) < 10 * 60000) return; dangSent.set(key, Date.now());
+  if (typeof tg !== 'function' || !TOKEN || !SUPER_ADMIN) return;
+  const payload = { chat_id: SUPER_ADMIN, text: ('⚠️ ОПАСНАЯ ССЫЛКА\n' + text).slice(0, 1000) };
+  if (WEBAPP_URL.startsWith('https://')) payload.reply_markup = { inline_keyboard: [[{ text: 'Открыть Орбиту P2P', web_app: { url: WEBAPP_URL } }]] };
+  tg('sendMessage', payload).then(() => console.log('Тревога админу отправлена: ' + key)).catch(e => console.error('Тревога админу НЕ отправлена: ' + e.message));
+}
 function guardOrders(cur, inc) {
   if (!cur || !inc || !Array.isArray(cur.orders) || !Array.isArray(inc.orders)) return null;
   const byId = new Map(cur.orders.map(o => [o.id, o]));
@@ -73,8 +81,8 @@ function guardOrders(cur, inc) {
   if (fixed) console.log('Защита заявок: не дал откатить', fixed);
   // Защита ссылок: в состояние попадают только ссылки строго официального формата Bybit
   let bad = 0;
-  inc.orders.forEach(o => { if (o && o.mlink && !safeLink(o.mlink)) { const c = byId.get(o.id); console.log(`⚠️ ОПАСНАЯ ССЫЛКА в заявке #${o.id} убрана: ${JSON.stringify(String(o.mlink).slice(0, 120))}`); o.mlink = c && safeLink(c.mlink) ? c.mlink : ''; bad++; } });
-  (Array.isArray(inc.U) ? inc.U : []).forEach(u => { if (u && u.link && !safeLink(u.link)) { console.log(`⚠️ ОПАСНАЯ ССЫЛКА мерчанта ${u.n || u.id} убрана: ${JSON.stringify(String(u.link).slice(0, 120))}`); u.link = ''; u.linkId = ''; u.on = 0; u.exp = 0; bad++; } });
+  inc.orders.forEach(o => { if (o && o.mlink && !safeLink(o.mlink)) { const c = byId.get(o.id); console.log(`⚠️ ОПАСНАЯ ССЫЛКА в заявке #${o.id} убрана: ${JSON.stringify(String(o.mlink).slice(0, 120))}`); dangerAlert('o' + o.id + o.mlink, `Сделка #${o.id} · мерчант ${o.maker || o.muid || '?'}\nСсылка не совпадает с форматом Bybit и убрана сервером:\n${String(o.mlink).slice(0, 200)}`); o.dng = o.dng || { ts: Date.now(), h: 'формат', by: 'сервер' }; o.mlink = c && safeLink(c.mlink) ? c.mlink : ''; bad++; } });
+  (Array.isArray(inc.U) ? inc.U : []).forEach(u => { if (u && u.link && !safeLink(u.link)) { console.log(`⚠️ ОПАСНАЯ ССЫЛКА мерчанта ${u.n || u.id} убрана: ${JSON.stringify(String(u.link).slice(0, 120))}`); dangerAlert('u' + u.id + u.link, `Мерчант ${u.n || u.id}${u.tg ? ' (' + u.tg + ')' : ''} вставил ссылку не формата Bybit. Сервер её убрал и выключил мерчанта из онлайна:\n${String(u.link).slice(0, 200)}`); u.link = ''; u.linkId = ''; u.on = 0; u.exp = 0; bad++; } });
   return fixed || bad ? inc : null;
 }
 var versions = new Map(); // ts -> j
@@ -285,7 +293,9 @@ const server = http.createServer(async (req, res) => {
       if (REQUIRE_TG && !who) return send(res, 401, { error: 'telegram_only' });
       const u = String(url.searchParams.get('u') || '').trim();
       if (!/^https:\/\/i\.bybit\.com\/[A-Za-z0-9]{4,20}\/?$/.test(u)) return send(res, 200, { ok: false, error: 'not_short', url: u });
-      return send(res, 200, await expandBybit(u));
+      const er = await expandBybit(u);
+      if (er.danger) console.log(`⚠️ Покупателю заблокировано копирование опасной ссылки (сделка #${url.searchParams.get('o') || '?'})`);
+      return send(res, 200, er);
     }
     if (p === '/api/check' && req.method === 'POST') {
       const who = TOKEN ? checkInitData(req.headers['x-tg-init-data']) : null;
