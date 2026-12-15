@@ -1274,24 +1274,25 @@ seed();tkDecay();render();
 </script></body></html>
 
 <canvas id="sky" aria-hidden="true"></canvas>
-<style>body{isolation:isolate}#sky{position:fixed;inset:0;width:100vw;height:100vh;z-index:-1;pointer-events:none}</style>
+<style>body{isolation:isolate}#sky{position:fixed;inset:0;width:100vw;height:100vh;z-index:-1;pointer-events:none;background:radial-gradient(70% 45% at 85% 8%,#7b4fd62e,transparent 70%),radial-gradient(60% 40% at 8% 62%,#6a3fc022,transparent 70%),radial-gradient(80% 50% at 60% 105%,#8a5ad81c,transparent 70%)}:root[data-theme=light] #sky{background:radial-gradient(70% 45% at 85% 8%,#9a78c826,transparent 70%),radial-gradient(60% 40% at 8% 62%,#a383cc1a,transparent 70%),radial-gradient(80% 50% at 60% 105%,#9d7cc816,transparent 70%)}</style>
 <script>
 // Звёздное небо на фоне: мелкие мерцающие звёзды и редкие падающие (по просьбе Геры, «как небо в Rolls-Royce»)
 (function(){const cv=document.getElementById('sky');if(!cv||!cv.getContext)return;const cx=cv.getContext('2d');
-const RM=window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches;let W=0,H=0,D=1,stars=[],shoot=null,nextShoot=0,last=0,run=true;
+const RM=window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches;let W=0,H=0,D=1,stars=[],shots=[],queue=[],nextShoot=0,last=0,run=true;
 const R=(a,b)=>a+Math.random()*(b-a);
 function size(){D=Math.min(2,window.devicePixelRatio||1);W=innerWidth;H=innerHeight;cv.width=W*D;cv.height=H*D;cx.setTransform(D,0,0,D,0,0);
- const n=Math.round(W*H/2600);stars=[];for(let i=0;i<n;i++){const big=Math.random()<.07;stars.push({x:Math.random()*W,y:Math.random()*H,r:big?R(.65,.95):R(.25,.6),a:big?R(.35,.6):R(.1,.38),s:R(.4,1.6),p:Math.random()*6.3,g:big&&Math.random()<.5})}}
+ const n=Math.round(W*H/2600);stars=[];for(let i=0;i<n;i++){const big=Math.random()<.07;stars.push({x:Math.random()*W,y:Math.random()*H,r:big?R(.7,1.05):R(.3,.65),a:big?R(.6,.9):R(.22,.6),s:R(.4,1.6),p:Math.random()*6.3,g:big&&Math.random()<.5})}}
 function light(){return document.documentElement.dataset.theme==='light'}
-function frame(t){if(!run)return;requestAnimationFrame(frame);if(t-last<33)return;last=t;const L=light(),k=L?.75:1;cx.clearRect(0,0,W,H);
- for(const s of stars){let a=s.a*(.55+.45*Math.sin(t/1000*s.s+s.p));if(s.g){const f=Math.max(0,Math.sin(t/1000*s.s*.35+s.p));a+=Math.pow(f,40)*.6}a*=k;if(a<.02)continue;
+function frame(t){if(!run)return;requestAnimationFrame(frame);if(t-last<33)return;last=t;const L=light(),k=L?.85:1;cx.clearRect(0,0,W,H);
+ for(const s of stars){let a=s.a*(.55+.45*Math.sin(t/1000*s.s+s.p));if(s.g){const f=Math.max(0,Math.sin(t/1000*s.s*.35+s.p));a+=Math.pow(f,40)*.7}a=Math.min(1,a);a*=k;if(a<.02)continue;
   if(L){cx.fillStyle='rgba(150,115,75,'+(a*.18)+')';cx.beginPath();cx.arc(s.x,s.y,s.r+.7,0,6.283);cx.fill()}
   cx.fillStyle='rgba(255,255,255,'+a+')';cx.beginPath();cx.arc(s.x,s.y,s.r,0,6.283);cx.fill();
   if(s.g&&a>.55){const l=s.r*5*(a-.45);cx.strokeStyle='rgba(255,255,255,'+(a*.5)+')';cx.lineWidth=.5;cx.beginPath();cx.moveTo(s.x-l,s.y);cx.lineTo(s.x+l,s.y);cx.moveTo(s.x,s.y-l);cx.lineTo(s.x,s.y+l);cx.stroke()}}
- if(!RM){if(!shoot&&t>nextShoot){const ang=R(.35,.65)*(Math.random()<.5?1:-1),sp=R(.35,.55);shoot={x:R(W*.15,W*.85),y:R(0,H*.45),vx:Math.cos(ang)*sp*(ang<0?-1:1)*(Math.random()<.5?1:-1),vy:Math.abs(Math.sin(ang))*sp+.12,t0:t,d:R(700,1100),len:R(50,95)};nextShoot=t+R(7000,16000)}
-  if(shoot){const e=(t-shoot.t0)/shoot.d;if(e>=1)shoot=null;else{const dt=t-shoot.t0,x=shoot.x+shoot.vx*dt,y=shoot.y+shoot.vy*dt,n=Math.hypot(shoot.vx,shoot.vy),tx=x-shoot.vx/n*shoot.len,ty=y-shoot.vy/n*shoot.len,al=Math.sin(e*Math.PI)*(L?.7:.85);
-   const g=cx.createLinearGradient(x,y,tx,ty);g.addColorStop(0,'rgba(255,255,255,'+al+')');g.addColorStop(1,'rgba(255,255,255,0)');cx.strokeStyle=g;cx.lineWidth=.9;cx.lineCap='round';cx.beginPath();cx.moveTo(x,y);cx.lineTo(tx,ty);cx.stroke();
-   cx.fillStyle='rgba(255,255,255,'+al+')';cx.beginPath();cx.arc(x,y,.9,0,6.283);cx.fill()}}}}
+ if(!RM){if(t>nextShoot){const n=2+(Math.random()<.5?1:0),sgn=Math.random()<.5?1:-1,ang=R(.35,.6),bx=R(W*.2,W*.8),by=R(0,H*.35);for(let i=0;i<n;i++)queue.push({at:t+i*R(260,520),x:bx+R(-W*.18,W*.18),y:by+R(-30,60),ang:ang+R(-.06,.06),sgn});nextShoot=t+R(8000,16000)}
+  while(queue.length&&queue[0].at<=t){const q=queue.shift(),sp=R(.38,.55);shots.push({x:q.x,y:q.y,vx:Math.cos(q.ang)*sp*q.sgn,vy:Math.sin(q.ang)*sp,t0:t,d:R(650,1000),len:R(55,100)})}
+  shots=shots.filter(sh=>t-sh.t0<sh.d);for(const sh of shots){const e=(t-sh.t0)/sh.d,dt=t-sh.t0,x=sh.x+sh.vx*dt,y=sh.y+sh.vy*dt,n=Math.hypot(sh.vx,sh.vy),tx=x-sh.vx/n*sh.len,ty=y-sh.vy/n*sh.len,al=Math.sin(e*Math.PI)*(L?.8:.95);
+   const g=cx.createLinearGradient(x,y,tx,ty);g.addColorStop(0,'rgba(255,255,255,'+al+')');g.addColorStop(1,'rgba(255,255,255,0)');cx.strokeStyle=g;cx.lineWidth=1;cx.lineCap='round';cx.beginPath();cx.moveTo(x,y);cx.lineTo(tx,ty);cx.stroke();
+   cx.fillStyle='rgba(255,255,255,'+al+')';cx.beginPath();cx.arc(x,y,1,0,6.283);cx.fill()}}}
  size();addEventListener('resize',()=>{clearTimeout(size.t);size.t=setTimeout(size,200)});nextShoot=performance.now()+R(2500,6000);
  document.addEventListener('visibilitychange',()=>{run=!document.hidden;if(run)requestAnimationFrame(frame)});requestAnimationFrame(frame);})();
 </script>
