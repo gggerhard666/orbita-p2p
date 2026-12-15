@@ -212,10 +212,10 @@ function readBody(req) {
 
 // ---------- Раскрытие короткой ссылки Bybit (i.bybit.com/код → длинная ссылка на приватный ордер) ----------
 const expCache = new Map();
-const BYBIT_HOST = h => /(^|\.)(bybit|bybitglobal|bybit-exchange)\.[a-z.]{2,10}$/i.test(h);
+const BYBIT_HOST = h => /(^|\.)(bybit\.com|bybitglobal\.com|bybit\.nl|bybit\.eu|bybit\.kz|bybit\.tr|bybit-exchange\.com)$/i.test(h);
 async function expandBybit(short) {
   const c = expCache.get(short); if (c && c.exp > Date.now()) return c.r;
-  let cur = short, hops = 0, last = 0, r;
+  let cur = short, hops = 0, last = 0, r, danger = '';
   const UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1';
   try {
     while (hops < 8) {
@@ -227,7 +227,7 @@ async function expandBybit(short) {
         const nx = new URL(loc, cur);
         if (nx.protocol !== 'https:' || !BYBIT_HOST(nx.hostname)) { // ссылка на приложение (bybitapp://…) — ищем внутри https-адрес
           const inner = decodeURIComponent(nx.href).match(/https:\/\/[^\s"'&]*bybit[^\s"'&]*/i);
-          if (inner) { cur = inner[0]; }
+          if (inner && BYBIT_HOST(new URL(inner[0]).hostname)) { cur = inner[0]; } else if (/^https?:$/.test(nx.protocol)) danger = nx.hostname;
           break;
         }
         cur = nx.href; hops++; continue;
@@ -241,9 +241,9 @@ async function expandBybit(short) {
     }
     try { const q = new URL(cur).searchParams, w = q.get('by_web_link') || q.get('web_link') || q.get('url'); if (w) { const wu = new URL(w); if (wu.protocol === 'https:' && BYBIT_HOST(wu.hostname)) cur = wu.href; } } catch (_) {}
     const ok = cur !== short && last < 400;
-    r = ok ? { ok: true, url: cur, hops } : { ok: false, status: last, url: short };
+    r = danger ? { ok: false, danger, url: short } : ok ? { ok: true, url: cur, hops } : { ok: false, status: last, url: short };
   } catch (e) { r = { ok: false, error: String(e.name || e.message || e).slice(0, 60), url: short }; }
-  console.log(r.ok ? `Ссылка раскрыта: ${short} → ${r.url}` : `Ссылка не раскрылась: ${short} (${r.status || r.error})`);
+  console.log(r.danger ? `⚠️ ОПАСНАЯ ССЫЛКА: ${short} ведёт на ${r.danger}` : r.ok ? `Ссылка раскрыта: ${short} → ${r.url}` : `Ссылка не раскрылась: ${short} (${r.status || r.error})`);
   expCache.set(short, { r, exp: Date.now() + (r.ok ? 10 : 1) * 60000 });
   return r;
 }
