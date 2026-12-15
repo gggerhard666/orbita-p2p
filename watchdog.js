@@ -134,8 +134,8 @@ module.exports = function startWatchdog(ctx) {
   }
   // ---------- суточный отчёт: каждый день в 08:00 МСК за прошедшие 24 часа ----------
   const f2 = n => Number(n || 0).toLocaleString('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  function report(from, to) {
-    const S = getState() || {};
+  function report(from, to, S0) {
+    const S = S0 || getState() || {};
     const orders = Array.isArray(S.orders) ? S.orders : [];
     const U = Array.isArray(S.U) ? S.U : [];
     const done = orders.filter(o => o.st === 'done' && o.dt >= from && o.dt < to);
@@ -156,8 +156,8 @@ module.exports = function startWatchdog(ctx) {
     if (by.size) t += '\n\nПо мерчантам:\n' + [...by.values()].sort((a, b) => b.rub - a.rub).map(r => `• ${r.n}: ${r.c} сд. · ${fmt(r.rub)} ₽ · ${f2(r.usd)} USDT`).join('\n');
     return t;
   }
-  function reportFile(from, to) {
-    const S = getState() || {};
+  function reportFile(from, to, S0) {
+    const S = S0 || getState() || {};
     const orders = Array.isArray(S.orders) ? S.orders : [];
     const U = Array.isArray(S.U) ? S.U : [];
     const nm = id => { const u = U.find(x => x.id === id); return u ? (u.n || u.tg || id) : (id || ''); };
@@ -192,6 +192,31 @@ module.exports = function startWatchdog(ctx) {
     const j = await r.json().catch(() => ({}));
     if (!j.ok) throw new Error(j.description || r.status);
   }
+  // Пример отчёта на выдуманных данных (по просьбе Геры): один раз после обновления и командой /report_demo
+  function demoState(to) {
+    const H = 3600e3, M = 60000, from = to - 24 * H; let seed = 7; const r = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const mk = [['m1', 'Nova'], ['m2', 'Vega'], ['m3', 'Orion'], ['m4', 'Sirius'], ['m5', 'Altair']], bs = [['s1', 'Mars'], ['s2', 'Titan'], ['s3', 'Europa'], ['s4', 'Io']], banks = ['Сбер', 'Т-Банк', 'ВТБ', 'Альфа', 'Озон Банк', 'Райф'];
+    const U = [...mk.map(([id, n]) => ({ id, n, r: 'maker' })), ...bs.map(([id, n]) => ({ id, n, r: 'sap' }))], orders = []; let id = 1201;
+    for (let i = 0; i < 27; i++) { const m = mk[Math.floor(r() * r() * 5)], b = bs[Math.floor(r() * 4)], tk = from + H + r() * 21 * H, sum = Math.round((2000 + r() * 48000) / 500) * 500, rate = +(94.6 + r() * 1.2).toFixed(2);
+      orders.push({ id: id++, st: 'done', sum, rate, muid: m[0], maker: m[1], sid: b[0], sap: b[1], bank: banks[Math.floor(r() * 6)], at: tk - 2 * M, tk, dt: tk + (4 + r() * 14) * M, ono: String(1712345678901230000 + Math.floor(r() * 99999)) }); }
+    ['Снята из ожидания', 'Мерчант не выдал реквизиты', 'Покупатель передумал'].forEach((reason, i) => { const b = bs[i], at = from + 3 * H + i * 6 * H; orders.push({ id: id++, st: 'cnl', sum: 5000 + i * 2500, sid: b[0], sap: b[1], bank: banks[i], at, dt: at + 5 * M, canc: [{ reason }] }); });
+    return { U, orders };
+  }
+  async function sendDemo() {
+    const m = new Date(Date.now() + 3 * 3600000);
+    let to = Date.UTC(m.getUTCFullYear(), m.getUTCMonth(), m.getUTCDate(), 8) - 3 * 3600000; if (to > Date.now()) to -= 24 * 3600000;
+    const st = demoState(to), from = to - 24 * 3600000;
+    if (!TOKEN || !SUPER_ADMIN) return;
+    const payload = { chat_id: SUPER_ADMIN, text: '🛰 Смотритель Орбиты · ПРИМЕР (выдуманные данные)\n' + report(from, to, st) };
+    if (WEBAPP_URL.startsWith('https://')) payload.reply_markup = { inline_keyboard: [[{ text: 'Открыть Орбиту P2P', web_app: { url: WEBAPP_URL } }]] };
+    await tg('sendMessage', payload);
+    const d = new Date(from + 3 * 3600000), dd = String(d.getUTCDate()).padStart(2, '0') + '.' + String(d.getUTCMonth() + 1).padStart(2, '0') + '.' + d.getUTCFullYear();
+    await sendFile(reportFile(from, to, st), `Отчёт_Орбита_${dd}_ПРИМЕР.xlsx`, '📎 Отчёт в Excel (пример)');
+    console.log('Смотритель: пример отчёта отправлен');
+  }
+  const DEMO_MARK = path.join(DATA_DIR, '.demo-report-1');
+  if (!fs.existsSync(DEMO_MARK)) setTimeout(() => { try { fs.writeFileSync(DEMO_MARK, ''); } catch (e) {} sendDemo().catch(e => origErr('Смотритель: пример отчёта НЕ отправлен: ' + e.message)); }, 15000);
+
   const REP_MARK = path.join(DATA_DIR, '.report-last');
   function daily() {
     const m = new Date(Date.now() + 3 * 3600000);
@@ -220,7 +245,7 @@ module.exports = function startWatchdog(ctx) {
       let from = Date.UTC(m.getUTCFullYear(), m.getUTCMonth(), m.getUTCDate(), 8) - 3 * 3600000; if (from > Date.now()) from -= 24 * 3600000;
       return summary('🛰 Смотритель: состояние сейчас') + '\n\n' + report(from, Date.now()).replace(/^📊 Отчёт за сутки .*?МСК/, '📊 С 08:00 МСК до сейчас');
     },
-    check, alert, report, reportFile,
+    check, alert, report, reportFile, sendDemo,
   };
 };
 module.exports.LIM = LIM;
