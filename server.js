@@ -7,6 +7,7 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const zlib = require('zlib');
 const { merge3 } = require('./public/merge.js');
 
 const PORT = Number(process.env.PORT) || 3000;
@@ -155,8 +156,17 @@ function jpegToPdf(jpg) {
   add(`trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${x}\n%%EOF\n`);
   return Buffer.concat(parts);
 }
+const tmpFiles = new Map(); // key -> { buf, type, exp }
+setInterval(() => { const now = Date.now(); for (const [k, v] of tmpFiles) if (v.exp < now) tmpFiles.delete(k); }, 60000).unref();
 function serveDl(res, key, q) {
   if (!/^[A-Za-z0-9_-]{1,80}$/.test(key) || q.get('s') !== dlSig(key)) return send(res, 403, 'Ссылка недействительна', 'text/plain; charset=utf-8');
+  const tf = tmpFiles.get(key);
+  if (tf) {
+    const nm = (q.get('n') || 'file').replace(/[\\/:*?"<>|\r\n]+/g, '_').slice(0, 120);
+    res.writeHead(200, { 'Content-Type': tf.type, 'Content-Length': tf.buf.length, 'Cache-Control': 'private, max-age=600',
+      'Content-Disposition': `attachment; filename="${nm.replace(/[^\x20-\x7e]/g, '_')}"; filename*=UTF-8''${encodeURIComponent(nm)}` });
+    return res.end(tf.buf);
+  }
   const rec = docs.get('files/' + key), d = rec && rec.data && rec.data.d;
   const m = typeof d === 'string' && d.match(/^data:([^;,]*)(;base64)?,(.*)$/s);
   if (!m) return send(res, 404, 'Файл не найден', 'text/plain; charset=utf-8');
@@ -181,8 +191,13 @@ function indexHtml() {
 }
 
 function send(res, code, body, type = 'application/json; charset=utf-8', extra = {}) {
-  res.writeHead(code, { 'Content-Type': type, 'Cache-Control': 'no-store', ...extra });
-  res.end(typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body));
+  let out = typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body);
+  const h = { 'Content-Type': type, 'Cache-Control': 'no-store', ...extra };
+  const ae = (res.req && res.req.headers['accept-encoding']) || '';
+  // Сжатие: страница 270 КБ → ~60 КБ, данные — в 5–10 раз меньше. Быстрее на мобильном интернете.
+  if (/gzip/.test(ae) && /json|javascript|html|text/.test(type) && Buffer.byteLength(out) > 1024) { out = zlib.gzipSync(out, { level: 6 }); h['Content-Encoding'] = 'gzip'; h['Vary'] = 'Accept-Encoding'; }
+  res.writeHead(code, h);
+  res.end(out);
 }
 
 function readBody(req) {
@@ -210,6 +225,17 @@ const server = http.createServer(async (req, res) => {
       return send(res, 200, { tg: true, id: String(u.id), username: u.username || '', super: !!SUPER_ADMIN && String(u.id) === SUPER_ADMIN });
     }
     if (p.startsWith('/dl/')) return serveDl(res, p.slice(4), url.searchParams);
+    if (p === '/api/tmpfile' && req.method === 'POST') {
+      const who = TOKEN ? checkInitData(req.headers['x-tg-init-data']) : null;
+      if (REQUIRE_TG && !who) return send(res, 401, { error: 'telegram_only' });
+      const chunks = []; let size = 0;
+      for await (const c of req) { size += c.length; if (size > MAX_BODY) return send(res, 413, { error: 'too_big' }); chunks.push(c); }
+      const key = 't' + crypto.randomBytes(9).toString('hex');
+      tmpFiles.set(key, { buf: Buffer.concat(chunks), type: String(req.headers['content-type'] || 'application/octet-stream').slice(0, 100), exp: Date.now() + 15 * 60000 });
+      const qs = new URLSearchParams({ s: dlSig(key), n: url.searchParams.get('n') || 'file' });
+      const base = WEBAPP_URL.startsWith('http') ? WEBAPP_URL : `http://${req.headers.host}/`;
+      return send(res, 200, { url: base + 'dl/' + key + '?' + qs });
+    }
     if (p === '/api/dlsign') {
       const who = TOKEN ? checkInitData(req.headers['x-tg-init-data']) : null;
       if (REQUIRE_TG && !who) return send(res, 401, { error: 'telegram_only' });
@@ -291,6 +317,29 @@ async function tg(method, payload) {
   return j.result;
 }
 
+// Аватарка бота: анимированная комета (public/avatar.mp4), ставится один раз на каждую новую версию файла.
+async function setAvatar() {
+  const mp4 = path.join(__dirname, 'public', 'avatar.mp4'), jpg = path.join(__dirname, 'public', 'avatar.jpg');
+  if (!fs.existsSync(mp4)) return;
+  const buf = fs.readFileSync(mp4), sig = crypto.createHash('sha1').update(buf).digest('hex').slice(0, 10);
+  const mark = path.join(DATA_DIR, '.avatar-' + sig);
+  if (fs.existsSync(mark)) return;
+  const send = async (photo, field, data, name, type) => {
+    const fd = new FormData();
+    fd.append('photo', JSON.stringify(photo));
+    fd.append(field, new Blob([data], { type }), name);
+    const r = await fetch(`https://api.telegram.org/bot${TOKEN}/setMyProfilePhoto`, { method: 'POST', body: fd });
+    return r.json().catch(() => ({}));
+  };
+  let j = await send({ type: 'animated', animation: 'attach://anim', main_frame_timestamp: 1.3 }, 'anim', buf, 'avatar.mp4', 'video/mp4');
+  if (j.ok) { fs.writeFileSync(mark, ''); return console.log('Аватарка бота: анимированная комета установлена'); }
+  console.error('Аватарка бота (анимация) не установилась:', j.description || j.error_code);
+  if (fs.existsSync(jpg)) {
+    j = await send({ type: 'static', photo: 'attach://pic' }, 'pic', fs.readFileSync(jpg), 'avatar.jpg', 'image/jpeg');
+    if (j.ok) { fs.writeFileSync(mark, ''); console.log('Аватарка бота: поставлена статичная комета'); }
+    else console.error('Аватарка бота (картинка) не установилась:', j.description || j.error_code);
+  }
+}
 async function startBot() {
   if (!TOKEN) return console.warn('TELEGRAM_BOT_TOKEN не задан: бот выключен, работает только мини-апп.');
   if (!WEBAPP_URL.startsWith('https://')) console.warn('Нет https-адреса мини-аппа: создайте домен в Railway (Settings → Networking → Generate Domain).');
@@ -303,6 +352,7 @@ async function startBot() {
       await tg('setChatMenuButton', { menu_button: { type: 'web_app', text: 'Орбита P2P', web_app: { url: WEBAPP_URL } } });
       console.log('Кнопка меню бота привязана к', WEBAPP_URL);
     }
+    setAvatar().catch(e => console.error('Аватарка бота:', e.message));
   } catch (e) { console.error('Ошибка запуска бота:', e.message); if (e.code === 401) return console.error('Проверьте TELEGRAM_BOT_TOKEN.'); }
 
   let offset = 0;
