@@ -510,7 +510,7 @@ function onState(prevData, newData) {
           if (!u.tgId) { console.log(`Пуш пропущен (новая заявка #${o.id}): мерчант ${u.tg || u.id} ещё не открывал мини-апп`); continue; }
           const k = 'new|' + o.id + '|' + u.id; if (sent.has(k)) continue; sent.add(k);
           const delay = !readyFor(u, o) && (B.U || []).some(x => x !== u && readyFor(x, o)) ? Math.max(0, RDY_HEAD_MS - (Date.now() - (o.at || Date.now()))) : 0;
-          schedulePush(u.tgId, { ico: '🆕', title: 'Новая заявка #' + o.id, text: fmt(o.sum) + ' ₽ · ' + (o.bank || '') + (onlineM(u) ? '' : '\nЗайдите онлайн, чтобы взять'), oid: o.id }, delay, u);
+          schedulePush(u.tgId, { ico: '🆕', title: 'Новая заявка #' + o.id, text: fmt(o.sum) + ' ₽ · ' + (o.bank || '') + (onlineM(u) ? '' : '\nЗайдите онлайн, чтобы взять'), oid: o.id }, delay, u, true);
         }
       }
       if (was && was.st === 'feed' && o.st === 'work') {
@@ -518,7 +518,7 @@ function onState(prevData, newData) {
         if (!b || !pushOn(b.id)) continue;
         if (!b.tgId) { console.log(`Пуш пропущен (взяли #${o.id}): покупатель ${b.tg || b.id} ещё не открывал мини-апп`); continue; }
         const k = 'take|' + o.id + '|' + (o.muid || ''); if (sent.has(k)) continue; sent.add(k);
-        schedulePush(b.tgId, { ico: '🤝', title: 'Мерчант ' + (o.maker || '') + ' взял заявку', text: '#' + o.id + ' · ' + fmt(o.sum) + ' ₽ · ' + (o.bank || '') + '. Ждите реквизиты', oid: o.id }, 0, b);
+        schedulePush(b.tgId, { ico: '🤝', title: 'Мерчант ' + (o.maker || '') + ' взял заявку', text: '#' + o.id + ' · ' + fmt(o.sum) + ' ₽ · ' + (o.bank || '') + '. Ждите реквизиты', oid: o.id }, 0, b, true);
       }
     }
   }
@@ -535,7 +535,7 @@ function onState(prevData, newData) {
   if (sent.size > 5000) { const keep = [...sent].slice(-2000); sent.clear(); keep.forEach(k => sent.add(k)); }
 }
 
-function schedulePush(chatId, n, delay, who) {
+function schedulePush(chatId, n, delay, who, always) {
   const nm = (who && (who.tg || who.n || who.id)) || '';
   setTimeout(() => {
     if (n.ico === '🆕' && n.oid) { // заявку уже взяли за время ожидания: не беспокоим
@@ -543,7 +543,7 @@ function schedulePush(chatId, n, delay, who) {
       const o = st && (st.orders || []).find(x => x.id === n.oid);
       if (o && o.st !== 'feed') return console.log(`Пуш отменён (заявку #${n.oid} уже взяли): ${nm} ${chatId}`);
     }
-    if (watching(chatId)) return console.log(`Пуш не нужен (приложение открыто): ${nm} ${chatId} · ${n.title}`);
+    if (!always && watching(chatId)) return console.log(`Пуш не нужен (приложение открыто): ${nm} ${chatId} · ${n.title}`);
     sendPush(chatId, n).then(() => console.log(`Пуш отправлен: ${nm} ${chatId} · ${n.ico} ${n.title}`))
       .catch(e => console.error(`Пуш НЕ отправлен: ${nm} ${chatId} · ${e.message}${/blocked|initiate|not found/i.test(e.message) ? ' (пользователь не нажал /start в боте или заблокировал бота)' : ''}`));
   }, delay);
