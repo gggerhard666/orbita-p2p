@@ -49,7 +49,7 @@ module.exports = function startWatchdog(ctx) {
     console.log(`🛰 Смотритель: ${text.replace(/\n/g, ' · ')}`);
     try { fs.writeFileSync(LOG, JSON.stringify({ last: { t: Date.now(), key, text }, day })); } catch (e) {}
     if (!TOKEN || !SUPER_ADMIN) return;
-    const payload = { chat_id: SUPER_ADMIN, text: ((level === 'crit' ? '🚨' : '🛰') + ' Смотритель Орбиты\n' + text).slice(0, 1500), disable_notification: level !== 'crit' && night() };
+    const payload = { chat_id: SUPER_ADMIN, text: ((level === 'crit' ? '🚨' : '🛰') + ' Смотритель Орбиты\n' + text).slice(0, 1500), disable_notification: level === 'warn' && night() };
     if (WEBAPP_URL.startsWith('https://')) payload.reply_markup = { inline_keyboard: [[{ text: 'Открыть Орбиту P2P', web_app: { url: WEBAPP_URL } }]] };
     tg('sendMessage', payload).catch(e => console.error('Смотритель: сообщение не отправлено: ' + e.message));
   }
@@ -120,7 +120,7 @@ module.exports = function startWatchdog(ctx) {
   let pollErr = [];
   const getPollErr = () => (pollErr = pollErr.filter(t => Date.now() - t < 10 * MIN)).length;
 
-  // ---------- утренняя сводка в 10:00 МСК ----------
+  // ---------- состояние для команды /status ----------
   function summary(title) {
     const S = getState() || {};
     const orders = Array.isArray(S.orders) ? S.orders : [];
@@ -132,23 +132,57 @@ module.exports = function startWatchdog(ctx) {
     const up = mins(Date.now() - started);
     return `${title}\nЗа сутки: завершено ${done.length} (${fmt(done.reduce((s, o) => s + (+o.sum || 0), 0))} ₽), отменено ${cnl.length}.\nСейчас: в работе ${work}, в ожидании ${feed}.\nЛюди: мерчантов ${U.filter(u => u.r === 'maker').length}, покупателей ${U.filter(u => u.r === 'sap').length}.\nТревог за сутки: ${day.alerts}. Ошибок сервера: ${day.errors}, неотправленных пушей: ${day.pushFail}.\nСервер работает без перезапуска ${up >= 120 ? Math.floor(up / 60) + ' ч' : up + ' мин'}.`;
   }
+  // ---------- суточный отчёт: каждый день в 08:00 МСК за прошедшие 24 часа ----------
+  const f2 = n => Number(n || 0).toLocaleString('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  function report(from, to) {
+    const S = getState() || {};
+    const orders = Array.isArray(S.orders) ? S.orders : [];
+    const U = Array.isArray(S.U) ? S.U : [];
+    const done = orders.filter(o => o.st === 'done' && o.dt >= from && o.dt < to);
+    const cnl = orders.filter(o => o.st === 'cnl' && (o.dt || o.at || 0) >= from && (o.dt || o.at || 0) < to).length;
+    const usdt = o => (+o.rate > 0 ? (+o.sum || 0) / +o.rate : 0);
+    const rub = done.reduce((t, o) => t + (+o.sum || 0), 0), usd = done.reduce((t, o) => t + usdt(o), 0);
+    const by = new Map();
+    for (const o of done) {
+      const u = U.find(x => x.id === o.muid), k = o.muid || o.maker || '?';
+      const r = by.get(k) || { n: o.maker || (u && (u.n || u.tg)) || 'мерчант', c: 0, rub: 0, usd: 0 };
+      r.c++; r.rub += +o.sum || 0; r.usd += usdt(o); by.set(k, r);
+    }
+    const d = t => { const x = new Date(t + 3 * 3600000); return String(x.getUTCDate()).padStart(2, '0') + '.' + String(x.getUTCMonth() + 1).padStart(2, '0'); };
+    let t = `📊 Отчёт за сутки ${d(from)} 08:00 — ${d(to)} 08:00 МСК\n\n` +
+      `Сделок завершено: ${done.length}` + (cnl ? ` (отменено: ${cnl})` : '') + `\n` +
+      `Мерчантов работало: ${by.size}\n` +
+      `Оборот: ${fmt(rub)} ₽ · ${f2(usd)} USDT` + (usd ? `\nСредний курс: ${f2(rub / usd)} ₽` : '');
+    if (by.size) t += '\n\nПо мерчантам:\n' + [...by.values()].sort((a, b) => b.rub - a.rub).map(r => `• ${r.n}: ${r.c} сд. · ${fmt(r.rub)} ₽ · ${f2(r.usd)} USDT`).join('\n');
+    return t;
+  }
+  const REP_MARK = path.join(DATA_DIR, '.report-last');
   function daily() {
-    const d = new Date(Date.now() + 3 * 3600000), key = d.toISOString().slice(0, 10);
-    if (d.getUTCHours() !== 10 || daily.last === key) return;
-    daily.last = key;
-    alert('daily|' + key, 'warn', summary('Утренняя сводка: всё под присмотром.'), 24 * 60);
+    const m = new Date(Date.now() + 3 * 3600000);
+    if (m.getUTCHours() < 8) return;
+    const key = m.toISOString().slice(0, 10);
+    let last = ''; try { last = fs.readFileSync(REP_MARK, 'utf8'); } catch (e) {}
+    if (last === key) return;
+    try { fs.writeFileSync(REP_MARK, key); } catch (e) {}
+    const to = Date.UTC(m.getUTCFullYear(), m.getUTCMonth(), m.getUTCDate(), 8) - 3 * 3600000, from = to - 24 * 3600000;
+    if (!last && Date.now() - to > 2 * 3600000) return; // первый запуск днём: ждём следующего утра
+    alert('daily|' + key, 'report', report(from, to), 24 * 60);
     for (const k of Object.keys(day)) day[k] = 0;
   }
 
-  setTimeout(check, 30000);
+  setTimeout(() => { check(); daily(); }, 30000);
   setInterval(() => { try { check(); daily(); } catch (e) { origErr('Смотритель:', e); } }, MIN).unref();
   console.log('🛰 Смотритель запущен: проверка каждую минуту, тревоги — главному админу в Telegram.');
 
   return {
     note,
     pollError: () => pollErr.push(Date.now()),
-    status: () => summary('🛰 Смотритель: состояние сейчас') + (ev.length ? `\nПоследнее событие: ${ev[ev.length - 1].text.slice(0, 120)}` : ''),
-    check, alert,
+    status: () => {
+      const m = new Date(Date.now() + 3 * 3600000);
+      let from = Date.UTC(m.getUTCFullYear(), m.getUTCMonth(), m.getUTCDate(), 8) - 3 * 3600000; if (from > Date.now()) from -= 24 * 3600000;
+      return summary('🛰 Смотритель: состояние сейчас') + '\n\n' + report(from, Date.now()).replace(/^📊 Отчёт за сутки .*?МСК/, '📊 С 08:00 МСК до сейчас');
+    },
+    check, alert, report,
   };
 };
 module.exports.LIM = LIM;
