@@ -434,7 +434,6 @@ async function startBot() {
         if (!m || !m.text) continue;
         console.log(`Сообщение боту от id ${m.from.id} @${m.from.username || '-'}: ${m.text.slice(0, 20)}`);
         if (/^\/start\b/.test(m.text)) await onStart(m).catch(e => console.error('start:', e.message));
-        else if (/^\/report_demo\b/.test(m.text) && SUPER_ADMIN && String(m.from.id) === SUPER_ADMIN && WD) await WD.sendDemo().catch(e => console.error('Пример отчёта:', e.message));
         else if (/^\/status\b/.test(m.text) && SUPER_ADMIN && String(m.from.id) === SUPER_ADMIN && WD) { WD.check(); await tg('sendMessage', { chat_id: m.chat.id, text: WD.status() }).catch(() => {}); }
         else if (/^\/id\b/.test(m.text)) await tg('sendMessage', { chat_id: m.chat.id, text: `Ваш Telegram ID: ${m.from.id}` }).catch(() => {});
       }
