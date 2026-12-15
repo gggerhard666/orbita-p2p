@@ -7,9 +7,6 @@ const path = require('path');
 
 const MIN = 60000;
 const LIM = {
-  feedWait: 10 * MIN,   // заявку никто не взял
-  noReq: 10 * MIN,      // мерчант взял, но не выдал реквизиты
-  dealLong: 60 * MIN,   // сделка в работе слишком долго
   admWait: 10 * MIN,    // позвали админа, а ответа нет
   errBurst: 10,         // ошибок сервера за 10 минут
   pushFail: 3,          // неотправленных пушей за 10 минут
@@ -89,18 +86,11 @@ module.exports = function startWatchdog(ctx) {
       const dup = [...ids].filter(([, n]) => n > 1).map(([id]) => '#' + id);
       if (dup.length) alert('dup|' + dup.join(','), 'crit', 'Дубли номеров заявок: ' + dup.join(', ') + '. Похоже на сбой синхронизации.');
 
-      const makersOn = U.filter(u => u.r === 'maker' && u.on && (u.expAt || 0) > now && !(u.until > now)).length;
       for (const o of orders) {
         const who = '#' + o.id + ' · ' + fmt(o.sum) + ' ₽' + (o.bank ? ' · ' + o.bank : '');
-        if (o.st === 'feed' && o.at && now - o.at > LIM.feedWait)
-          alert('feed|' + o.id, 'warn', `Заявку ${who} никто не берёт уже ${mins(now - o.at)} мин.` + (makersOn ? ` Мерчантов онлайн: ${makersOn}.` : ' Ни одного мерчанта онлайн.'), 24 * 60);
         if (o.st === 'work') {
           const mu = uById.get(o.muid);
           if (!o.muid || !mu) alert('nomu|' + o.id, 'crit', `Сделка ${who} в работе, но без мерчанта. Похоже на сбой синхронизации.`, 24 * 60);
-          if (o.tk && !o.req && now - o.tk > LIM.noReq)
-            alert('noreq|' + o.id, 'warn', `Сделка ${who}: мерчант ${o.maker || (mu && mu.n) || ''} не выдал реквизиты ${mins(now - o.tk)} мин.`, 24 * 60);
-          if (o.tk && now - o.tk > LIM.dealLong)
-            alert('long|' + o.id, 'warn', `Сделка ${who} висит в работе ${mins(now - o.tk)} мин. Не забыли закрыть?`, 24 * 60);
           if (o.adm && !o.adm.done && o.adm.ts && now - o.adm.ts > LIM.admWait)
             alert('adm|' + o.id + '|' + o.adm.ts, 'crit', `В сделке ${who} позвали администратора ${mins(now - o.adm.ts)} мин назад (${o.adm.by || ''}), ответа в чате нет.`, 24 * 60);
           if (mu && mu.until > now) alert('rban|' + o.id, 'warn', `Сделка ${who} в работе у мерчанта с ограничением (${mu.n || mu.id}).`, 24 * 60);
