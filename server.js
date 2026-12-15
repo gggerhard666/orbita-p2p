@@ -559,7 +559,7 @@ function schedulePush(chatId, n, delay, who, always) {
 }
 
 async function sendPush(chatId, n) {
-  const text = `${n.ico || '🔔'} ${n.title || 'Орбита P2P'}${n.text ? '\n' + n.text : ''}`;
+  const text = `${n.ico === 'TANOS' ? '💎' : (n.ico || '🔔')} ${n.title || 'Орбита P2P'}${n.text ? '\n' + n.text : ''}`;
   const payload = { chat_id: chatId, text: text.slice(0, 1000) };
   if (WEBAPP_URL.startsWith('https://')) payload.reply_markup = { inline_keyboard: [[{ text: 'Открыть Орбиту P2P', web_app: { url: WEBAPP_URL } }]] };
   const prev = lastMsg.get(String(chatId));
