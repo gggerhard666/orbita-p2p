@@ -156,6 +156,42 @@ module.exports = function startWatchdog(ctx) {
     if (by.size) t += '\n\nПо мерчантам:\n' + [...by.values()].sort((a, b) => b.rub - a.rub).map(r => `• ${r.n}: ${r.c} сд. · ${fmt(r.rub)} ₽ · ${f2(r.usd)} USDT`).join('\n');
     return t;
   }
+  function reportFile(from, to) {
+    const S = getState() || {};
+    const orders = Array.isArray(S.orders) ? S.orders : [];
+    const U = Array.isArray(S.U) ? S.U : [];
+    const nm = id => { const u = U.find(x => x.id === id); return u ? (u.n || u.tg || id) : (id || ''); };
+    const ts = t => { if (!t) return ''; const x = new Date(t + 3 * 3600000); return x.toISOString().slice(0, 16).replace('T', ' ').replace(/^(\d+)-(\d+)-(\d+)/, '$3.$2.$1'); };
+    const r2 = n => Math.round(n * 100) / 100;
+    const done = orders.filter(o => o.st === 'done' && o.dt >= from && o.dt < to).sort((a, b) => a.dt - b.dt);
+    const cnl = orders.filter(o => o.st === 'cnl' && (o.dt || o.at || 0) >= from && (o.dt || o.at || 0) < to);
+    const usdt = o => (+o.rate > 0 ? (+o.sum || 0) / +o.rate : 0);
+    const rub = done.reduce((t, o) => t + (+o.sum || 0), 0), usd = done.reduce((t, o) => t + usdt(o), 0);
+    const by = new Map();
+    for (const o of done) { const k = o.muid || o.maker || '?'; const r = by.get(k) || { n: o.maker || nm(o.muid), c: 0, rub: 0, usd: 0, t: 0 }; r.c++; r.rub += +o.sum || 0; r.usd += usdt(o); r.t += o.tk ? o.dt - o.tk : 0; by.set(k, r); }
+    const sheets = [
+      { name: 'Сводка', widths: [28, 22], bold: [0], rows: [
+        ['Отчёт Орбита P2P', ''], ['Период (МСК)', ts(from) + ' — ' + ts(to)], ['Сделок завершено', done.length], ['Сделок отменено', cnl.length],
+        ['Мерчантов работало', by.size], ['Оборот, ₽', rub], ['Оборот, USDT', r2(usd)], ['Средний курс, ₽', usd ? r2(rub / usd) : '']] },
+      { name: 'По мерчантам', head: true, widths: [24, 10, 16, 16, 14, 18], rows: [['Мерчант', 'Сделок', 'Оборот, ₽', 'Оборот, USDT', 'Ср. курс', 'Ср. время сделки, мин'],
+        ...[...by.values()].sort((a, b) => b.rub - a.rub).map(r => [r.n, r.c, r.rub, r2(r.usd), r.usd ? r2(r.rub / r.usd) : '', r.c ? Math.round(r.t / r.c / 6000) / 10 : ''])] },
+      { name: 'Сделки', head: true, widths: [10, 17, 17, 18, 18, 14, 12, 10, 12, 22], rows: [['Заявка', 'Взята', 'Завершена', 'Мерчант', 'Покупатель', 'Банк', 'Сумма, ₽', 'Курс', 'USDT', 'Ордер Bybit'],
+        ...done.map(o => [o.id, ts(o.tk), ts(o.dt), o.maker || nm(o.muid), o.sap || nm(o.sid), o.bank || '', +o.sum || 0, +o.rate || '', r2(usdt(o)), o.ono ? String(o.ono) : ''])] },
+    ];
+    if (cnl.length) sheets.push({ name: 'Отменённые', head: true, widths: [10, 17, 18, 14, 12, 40], rows: [['Заявка', 'Создана', 'Покупатель', 'Банк', 'Сумма, ₽', 'Причина'],
+      ...cnl.map(o => [o.id, ts(o.at), o.sap || nm(o.sid), o.bank || '', +o.sum || 0, ((o.canc || []).slice(-1)[0] || {}).reason || o.note || ''])] });
+    return require('./xlsx.js').xlsx(sheets);
+  }
+  async function sendFile(buf, name, caption) {
+    if (!TOKEN || !SUPER_ADMIN) return;
+    const fd = new FormData();
+    fd.append('chat_id', SUPER_ADMIN);
+    if (caption) fd.append('caption', caption);
+    fd.append('document', new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), name);
+    const r = await fetch(`https://api.telegram.org/bot${TOKEN}/sendDocument`, { method: 'POST', body: fd });
+    const j = await r.json().catch(() => ({}));
+    if (!j.ok) throw new Error(j.description || r.status);
+  }
   const REP_MARK = path.join(DATA_DIR, '.report-last');
   function daily() {
     const m = new Date(Date.now() + 3 * 3600000);
@@ -167,6 +203,8 @@ module.exports = function startWatchdog(ctx) {
     const to = Date.UTC(m.getUTCFullYear(), m.getUTCMonth(), m.getUTCDate(), 8) - 3 * 3600000, from = to - 24 * 3600000;
     if (!last && Date.now() - to > 2 * 3600000) return; // первый запуск днём: ждём следующего утра
     alert('daily|' + key, 'report', report(from, to), 24 * 60);
+    const d = new Date(from + 3 * 3600000), dd = String(d.getUTCDate()).padStart(2, '0') + '.' + String(d.getUTCMonth() + 1).padStart(2, '0') + '.' + d.getUTCFullYear();
+    try { sendFile(reportFile(from, to), `Отчёт_Орбита_${dd}.xlsx`, '📎 Отчёт в Excel').then(() => console.log('Смотритель: Excel-отчёт отправлен')).catch(e => origErr('Смотритель: Excel-отчёт НЕ отправлен: ' + e.message)); } catch (e) { origErr('Смотритель: Excel-отчёт не собран: ' + e.message); }
     for (const k of Object.keys(day)) day[k] = 0;
   }
 
@@ -182,7 +220,7 @@ module.exports = function startWatchdog(ctx) {
       let from = Date.UTC(m.getUTCFullYear(), m.getUTCMonth(), m.getUTCDate(), 8) - 3 * 3600000; if (from > Date.now()) from -= 24 * 3600000;
       return summary('🛰 Смотритель: состояние сейчас') + '\n\n' + report(from, Date.now()).replace(/^📊 Отчёт за сутки .*?МСК/, '📊 С 08:00 МСК до сейчас');
     },
-    check, alert, report,
+    check, alert, report, reportFile,
   };
 };
 module.exports.LIM = LIM;
