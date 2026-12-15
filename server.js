@@ -18,6 +18,7 @@ const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
 const PUBLIC_DOMAIN = process.env.RAILWAY_PUBLIC_DOMAIN || '';
 const WEBAPP_URL = (process.env.WEBAPP_URL || (PUBLIC_DOMAIN ? 'https://' + PUBLIC_DOMAIN : '')).replace(/\/+$/, '') + '/';
 const MAX_BODY = 15 * 1024 * 1024;
+let WD = null; // смотритель (watchdog.js)
 
 // ---------- хранилище документов (в памяти + файлы на диске) ----------
 const docs = new Map(); // path -> { data, ts }
@@ -78,7 +79,7 @@ function guardOrders(cur, inc) {
     if (ro < rc || (rc === 1 && ro === 1 && c.muid && o.muid && c.muid !== o.muid)) { fixed++; return c; }
     return o;
   });
-  if (fixed) console.log('Защита заявок: не дал откатить', fixed);
+  if (fixed) { console.log('Защита заявок: не дал откатить', fixed); WD && WD.note('guard', 'откат заявок: ' + fixed); }
   // Защита ссылок: в состояние попадают только ссылки строго официального формата Bybit
   let bad = 0;
   inc.orders.forEach(o => { if (o && o.mlink && !safeLink(o.mlink)) { const c = byId.get(o.id); console.log(`⚠️ ОПАСНАЯ ССЫЛКА в заявке #${o.id} убрана: ${JSON.stringify(String(o.mlink).slice(0, 120))}`); dangerAlert('o' + o.id + o.mlink, `Сделка #${o.id} · мерчант ${o.maker || o.muid || '?'}\nСсылка не совпадает с форматом Bybit и убрана сервером:\n${String(o.mlink).slice(0, 200)}`); o.dng = o.dng || { ts: Date.now(), h: 'формат', by: 'сервер' }; o.mlink = c && safeLink(c.mlink) ? c.mlink : ''; bad++; } });
@@ -342,10 +343,10 @@ const server = http.createServer(async (req, res) => {
           const base = body.base && typeof body.base === 'object' ? body.base : null;
           const baseTs = Number((base && base.ts) || req.headers['x-base-ts'] || 0);
           // Старая версия приложения (без слияния) больше не может перезаписывать общие данные.
-          if (!base || !baseTs) return send(res, 409, { error: 'old_client', reload: true });
+          if (!base || !baseTs) { WD && WD.note('conflict', 'old_client'); return send(res, 409, { error: 'old_client', reload: true }); }
           if (baseTs !== prev.ts) {
             const baseJ = versions.get(baseTs) || (typeof base.j === 'string' ? base.j : null);
-            if (!baseJ) return send(res, 409, { error: 'no_base', reload: true });
+            if (!baseJ) { WD && WD.note('conflict', 'no_base'); return send(res, 409, { error: 'no_base', reload: true }); }
             try {
               const out = merge3(JSON.parse(baseJ), JSON.parse(data.j), JSON.parse(prev.data.j));
               data = { j: JSON.stringify(out), ts: Date.now() };
@@ -415,6 +416,7 @@ async function startBot() {
     console.log(`Бот запущен: @${me.username}`);
     await tg('deleteWebhook', { drop_pending_updates: false });
     await tg('setMyCommands', { commands: [{ command: 'start', description: 'Открыть Орбиту P2P' }] });
+    if (SUPER_ADMIN) await tg('setMyCommands', { commands: [{ command: 'start', description: 'Открыть Орбиту P2P' }, { command: 'status', description: 'Смотритель: состояние бота' }], scope: { type: 'chat', chat_id: Number(SUPER_ADMIN) } }).catch(e => console.error('Команды админа:', e.message));
     if (WEBAPP_URL.startsWith('https://')) {
       await tg('setChatMenuButton', { menu_button: { type: 'web_app', text: 'Орбита P2P', web_app: { url: WEBAPP_URL } } });
       console.log('Кнопка меню бота привязана к', WEBAPP_URL);
@@ -432,10 +434,11 @@ async function startBot() {
         if (!m || !m.text) continue;
         console.log(`Сообщение боту от id ${m.from.id} @${m.from.username || '-'}: ${m.text.slice(0, 20)}`);
         if (/^\/start\b/.test(m.text)) await onStart(m).catch(e => console.error('start:', e.message));
+        else if (/^\/status\b/.test(m.text) && SUPER_ADMIN && String(m.from.id) === SUPER_ADMIN && WD) { WD.check(); await tg('sendMessage', { chat_id: m.chat.id, text: WD.status() }).catch(() => {}); }
         else if (/^\/id\b/.test(m.text)) await tg('sendMessage', { chat_id: m.chat.id, text: `Ваш Telegram ID: ${m.from.id}` }).catch(() => {});
       }
     } catch (e) {
-      console.error('getUpdates:', e.message);
+      console.error('getUpdates:', e.message); WD && WD.pollError();
       await new Promise(r => setTimeout(r, e.code === 409 ? 10000 : 3000));
     }
   }
@@ -451,6 +454,11 @@ async function onStart(m) {
 }
 
 startBot();
+WD = require('./watchdog.js')({
+  tg, TOKEN, SUPER_ADMIN, WEBAPP_URL, DATA_DIR,
+  getState: () => parseJ((docs.get('state/main') || {}).data),
+  clientsAlive: () => [...seen.values()].some(v => Date.now() - v.t < 60000),
+});
 
 // ---------- Пуш-уведомления в Telegram ----------
 // Сервер сравнивает новое состояние с прошлым и ищет новые «громкие» уведомления
