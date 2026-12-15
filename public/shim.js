@@ -4,6 +4,19 @@
   var tg = window.Telegram && window.Telegram.WebApp;
   var CID = Math.random().toString(36).slice(2, 12);
   try { if (tg) { tg.ready(); tg.expand(); } } catch (e) {}
+  // На телефоне — во весь экран: без белой шапки Telegram, свайп вниз не сворачивает приложение.
+  try {
+    if (tg && tg.isVersionAtLeast) {
+      var mob = /ios|android/.test(tg.platform || '');
+      if (tg.isVersionAtLeast('7.7') && tg.disableVerticalSwipes) tg.disableVerticalSwipes();
+      if (mob && tg.isVersionAtLeast('8.0') && tg.requestFullscreen && !tg.isFullscreen) tg.requestFullscreen();
+      if (tg.isVersionAtLeast('6.1')) { tg.setHeaderColor('#0d1720'); tg.setBackgroundColor('#0d1720'); }
+      if (tg.isVersionAtLeast('7.10') && tg.setBottomBarColor) tg.setBottomBarColor('#0d1720');
+      var paint = function () { var c = document.documentElement.dataset.theme === 'light' ? '#efe5d5' : '#0d1720'; try { tg.setHeaderColor(c); tg.setBackgroundColor(c); if (tg.setBottomBarColor && tg.isVersionAtLeast('7.10')) tg.setBottomBarColor(c); } catch (e) {} };
+      if (tg.isVersionAtLeast('6.1')) new MutationObserver(paint).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+      if (tg.platform === 'ios') document.documentElement.style.setProperty('--min-sab', '20px');
+    }
+  } catch (e) {}
   function hdr() { var h = { 'Content-Type': 'application/json' }; var d = tg && tg.initData; if (d) h['X-Tg-Init-Data'] = d; h['X-Vis'] = document.hidden ? '0' : '1'; h['X-Client'] = CID; if (window.ORBIT_BASE) h['X-Base-Ts'] = String(window.ORBIT_BASE); return h; }
   function api(path, opt) {
     return fetch('/api/doc?path=' + encodeURIComponent(path) + (opt && opt.since ? '&since=' + opt.since : ''),

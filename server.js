@@ -236,6 +236,12 @@ const server = http.createServer(async (req, res) => {
       const base = WEBAPP_URL.startsWith('http') ? WEBAPP_URL : `http://${req.headers.host}/`;
       return send(res, 200, { url: base + 'dl/' + key + '?' + qs });
     }
+    if (p === '/api/check' && req.method === 'POST') {
+      const who = TOKEN ? checkInitData(req.headers['x-tg-init-data']) : null;
+      if (REQUIRE_TG && !who) return send(res, 401, { error: 'telegram_only' });
+      // Здесь будет запрос к сервису проверки чеков (ключ — в переменной CHECK_API_KEY на Railway).
+      return send(res, 200, { status: 'unavailable', message: 'Проверка чеков заработает после подключения API' });
+    }
     if (p === '/api/dlsign') {
       const who = TOKEN ? checkInitData(req.headers['x-tg-init-data']) : null;
       if (REQUIRE_TG && !who) return send(res, 401, { error: 'telegram_only' });

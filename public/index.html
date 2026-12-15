@@ -1,4 +1,5 @@
-<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{--sat:max(env(safe-area-inset-top,0px),calc(var(--tg-safe-area-inset-top,0px) + var(--tg-content-safe-area-inset-top,0px)));--sab:max(env(safe-area-inset-bottom,0px),var(--tg-safe-area-inset-bottom,0px),var(--min-sab,0px))}
+:root{color-scheme:light;box-sizing:border-box}html{scroll-padding-top:var(--sat)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!DOCTYPE html>
 <html lang="ru"><head><meta charset="utf-8"><title>Орбита P2P · мобильная</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@500;600&family=Sora:wght@500;600;700&display=swap" rel="stylesheet">
@@ -6,7 +7,7 @@
 
 <meta name="claude:search" content="Прототип Telegram мини-аппы P2P-пула USDT/RUB: мерчант выходит онлайн с проверенной ссылкой Bybit на 20 минут, покупатель в сессии публикует заявки с банком и комментарием, админ выдаёт предупреждения и ограничения и меняет курс."><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <style>
-:root{--bg:#3a3e44;--cd:#43474e;--c2:#4a4e55;--tx:#eef0f2;--mu:#a6abb2;--ac:#eef0f2;--on:#2a2d32;--a2:#30343a;--gn:#7fd3a2;--g2:#7fd3a221;--er:#f08a82;--e2:#f08a8221;--wr:#e4c77c;--w2:#e4c77c21;--bd:#ffffff1c;--ol:#7b8189;--ol2:#5b6067;--ic:#2b2e33;--hb:linear-gradient(180deg,#25282c,#2d3035);--rtg:linear-gradient(180deg,#ffffff 20%,#b4bac2);--stb:#ffffff2e;--sh:0 1px 2px #0000002e,0 6px 18px #00000024;color-scheme:dark;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+:root{--bg:#3a3e44;--cd:#43474e;--c2:#4a4e55;--tx:#eef0f2;--mu:#a6abb2;--ac:#eef0f2;--on:#2a2d32;--a2:#30343a;--gn:#7fd3a2;--g2:#7fd3a221;--er:#f08a82;--e2:#f08a8221;--wr:#e4c77c;--w2:#e4c77c21;--bd:#ffffff1c;--ol:#7b8189;--ol2:#5b6067;--ic:#2b2e33;--hb:linear-gradient(180deg,#25282c,#2d3035);--rtg:linear-gradient(180deg,#ffffff 20%,#b4bac2);--stb:#ffffff2e;--sh:0 1px 2px #0000002e,0 6px 18px #00000024;color-scheme:dark;box-sizing:border-box}
 @media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#3a3e44;--cd:#43474e;--c2:#4a4e55;--tx:#eef0f2;--mu:#a6abb2;--ac:#eef0f2;--on:#2a2d32;--a2:#30343a;--gn:#7fd3a2;--g2:#7fd3a221;--er:#f08a82;--e2:#f08a8221;--wr:#e4c77c;--w2:#e4c77c21;--bd:#ffffff1c;--ol:#7b8189;--ol2:#5b6067;--ic:#2b2e33;--hb:linear-gradient(180deg,#25282c,#2d3035);--rtg:linear-gradient(180deg,#ffffff 20%,#b4bac2);--stb:#ffffff2e;--sh:0 1px 2px #0000002e,0 6px 18px #00000024}}
 :root[data-theme=dark]{--bg:#3a3e44;--cd:#43474e;--c2:#4a4e55;--tx:#eef0f2;--mu:#a6abb2;--ac:#eef0f2;--on:#2a2d32;--a2:#30343a;--gn:#7fd3a2;--g2:#7fd3a221;--er:#f08a82;--e2:#f08a8221;--wr:#e4c77c;--w2:#e4c77c21;--bd:#ffffff1c;--ol:#7b8189;--ol2:#5b6067;--ic:#2b2e33;--hb:linear-gradient(180deg,#25282c,#2d3035);--rtg:linear-gradient(180deg,#ffffff 20%,#b4bac2);--stb:#ffffff2e;--sh:0 1px 2px #0000002e,0 6px 18px #00000024}
 *{box-sizing:border-box}html{background:var(--bg)}html,body{margin:0}body{background:radial-gradient(900px 520px at 50% -160px,#ffffff12,transparent 70%),radial-gradient(600px 400px at 110% 110%,#7d8a9a14,transparent 70%),var(--bg);background-attachment:fixed;color:var(--tx);font:15px/1.5 "Barlow",system-ui,sans-serif;font-variant-numeric:tabular-nums;max-width:480px;margin:auto;padding:0 14px 96px;-webkit-font-smoothing:antialiased;min-height:100vh}
@@ -37,8 +38,8 @@ input{width:100%;padding:12px 14px;border-radius:12px;border:1px solid var(--bd)
 .sw{width:44px;height:26px;border-radius:999px;background:#00000033;position:relative;flex:none;border:1px solid var(--ol)}.sw:after{content:"";position:absolute;top:2px;left:2px;width:20px;height:20px;border-radius:50%;background:var(--mu)}.sw.on{background:#7fd3a259;border-color:#7fd3a280}.sw.on:after{left:20px;background:var(--tx)}
 .sheet{position:fixed;inset:0;background:#0009;display:none;align-items:flex-end;justify-content:center;z-index:7}.sheet.show{display:flex;animation:fd .2s ease}.sheet>div{background:var(--bg);width:100%;max-width:480px;border-radius:26px 26px 0 0;border:1px solid var(--ol2);border-bottom:0;padding:22px 16px 18px;max-height:90vh;overflow:auto;animation:up .28s cubic-bezier(.2,.8,.2,1);position:relative}.sheet>div:before{content:"";position:absolute;top:8px;left:50%;width:38px;height:4px;margin-left:-19px;border-radius:9px;background:var(--ol)}
 @keyframes up{from{transform:translateY(40px);opacity:.4}}@keyframes fd{from{background:#0000}}
-.fab{position:fixed;bottom:calc(16px + env(safe-area-inset-bottom,0px));left:50%;transform:translateX(-50%);width:calc(100% - 28px);max-width:452px;z-index:3;border-radius:18px!important;box-shadow:0 10px 30px #0006!important}.fab:active{transform:translateX(-50%) scale(.98)}
-#toast{position:fixed;top:calc(100px + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);width:calc(100% - 28px);max-width:452px;z-index:9;display:flex;flex-direction:column;gap:6px}#toast div{background:#25282cf2;color:var(--tx);border:1px solid var(--ol);padding:12px 16px;border-radius:14px;font-size:13px;box-shadow:0 8px 24px #0005;animation:up .25s ease}
+.fab{position:fixed;bottom:calc(16px + var(--sab));left:50%;transform:translateX(-50%);width:calc(100% - 28px);max-width:452px;z-index:3;border-radius:18px!important;box-shadow:0 10px 30px #0006!important}.fab:active{transform:translateX(-50%) scale(.98)}
+#toast{position:fixed;top:calc(100px + var(--sat));left:50%;transform:translateX(-50%);width:calc(100% - 28px);max-width:452px;z-index:9;display:flex;flex-direction:column;gap:6px}#toast div{background:#25282cf2;color:var(--tx);border:1px solid var(--ol);padding:12px 16px;border-radius:14px;font-size:13px;box-shadow:0 8px 24px #0005;animation:up .25s ease}
 #lock{position:fixed;inset:0;background:var(--bg);z-index:8;display:none;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:30px;text-align:center}
 .seg{display:flex;gap:3px;overflow-x:auto;margin:0 0 10px;padding:4px;background:var(--a2);border:1px solid var(--ol2);border-radius:14px}.seg button{flex:1 0 auto;border:1px solid transparent;border-radius:10px;background:none;padding:7px 11px;font:600 12px "Barlow Condensed",sans-serif;color:var(--mu)}.seg button.on{background:var(--cd);color:var(--tx);border-color:var(--ol);box-shadow:var(--sh)}
 .kp{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px}.kp>div{background:var(--cd);border:1px solid var(--bd);border-radius:16px;padding:12px 13px;box-shadow:var(--sh)}.kp .mut{font-size:10px}.kp b{display:block;font:600 24px/1.15 "Barlow Condensed",sans-serif;margin-top:4px}.kp.k3{grid-template-columns:1fr 1fr 1fr;margin:10px 0 0;gap:6px}.kp.k3>div{background:#00000021;padding:9px 10px;border-radius:12px;box-shadow:none}.kp.k3 b{font-size:17px}
@@ -122,7 +123,7 @@ input.err{border-color:var(--er)!important;background:var(--e2)!important;animat
 
 /* ===== v2: мобильная версия ===== */
 html{-webkit-text-size-adjust:100%;-webkit-tap-highlight-color:transparent}
-body{padding:0 14px calc(160px + env(safe-area-inset-bottom,0px));font-size:15.5px;overscroll-behavior-y:none}
+body{padding:0 14px calc(160px + var(--sab));font-size:15.5px;overscroll-behavior-y:none}
 button,a{touch-action:manipulation}
 input{font-size:16px!important;min-height:48px;border-radius:14px}
 button.s,button.go,button.stop,button.d,button.yl,button.gr,button.wt,a.btnl{min-height:44px;padding:10px 14px;border-radius:14px}
@@ -132,23 +133,23 @@ button.p{min-height:54px;font-size:15px;border-radius:16px}
 .seg button{min-height:40px;padding:8px 12px}
 .card{border-radius:20px;padding:16px}
 .oc{cursor:pointer}.oc:active,.card[onclick]:active{transform:scale(.985)}
-.hd{padding:10px 14px 10px;padding-top:calc(10px + env(safe-area-inset-top,0px))}
+.hd{padding:10px 14px 10px;padding-top:calc(10px + var(--sat))}
 .pill{cursor:pointer;min-height:44px;flex:none}.logo{flex:none}
 .thm{width:40px;height:40px}
 @media(max-width:420px){.thm{width:38px;height:38px}.thm svg{width:18px;height:18px}.logo{width:38px;height:38px}}
-#tabs{position:fixed;left:50%;transform:translateX(-50%);bottom:0;width:100%;max-width:480px;margin:0;z-index:5;border-radius:24px 24px 0 0;padding:6px 8px calc(8px + env(safe-area-inset-bottom,0px));background:var(--hb);border:1px solid var(--ol2);border-bottom:0;box-shadow:0 -10px 30px #0000004d;gap:4px}
+#tabs{position:fixed;left:50%;transform:translateX(-50%);bottom:0;width:100%;max-width:480px;margin:0;z-index:5;border-radius:24px 24px 0 0;padding:6px 8px calc(8px + var(--sab));background:var(--hb);border:1px solid var(--ol2);border-bottom:0;box-shadow:0 -10px 30px #0000004d;gap:4px}
 #tabs button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:7px 2px 6px;min-height:56px;color:var(--mu);font:600 11px "Barlow Condensed",sans-serif;letter-spacing:.06em;border-radius:16px;background:none;border:1px solid transparent;box-shadow:none}
 #tabs button svg{width:23px;height:23px}
 #tabs button.on{background:var(--ic);color:var(--tx);border-color:var(--ol)}
 #v{padding-top:14px}
-.fab{bottom:calc(84px + env(safe-area-inset-bottom,0px));min-height:56px}
-.sheet>div{max-height:92vh;padding:22px 16px calc(22px + env(safe-area-inset-bottom,0px));border-radius:28px 28px 0 0}
+.fab{bottom:calc(84px + var(--sab));min-height:56px}
+.sheet>div{max-height:92vh;padding:22px 16px calc(22px + var(--sab));border-radius:28px 28px 0 0}
 .shbar{position:sticky;top:-22px;z-index:2;background:var(--bg);padding:10px 0 8px;margin:-10px 0 10px}
 .bk{min-height:40px;padding:8px 14px 8px 10px}.xx{width:40px;height:40px;font-size:15px}
 .card:has(>.tb){overflow-x:auto}
 .chin input{min-height:46px}.chin button{height:46px;width:50px}
 .stp input{min-height:48px}
-#toast{top:calc(84px + env(safe-area-inset-top,0px))}
+#toast{top:calc(84px + var(--sat))}
 .sect{margin:22px 4px 10px}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 
@@ -227,7 +228,7 @@ html,body{overflow-x:clip}
 .tkf{margin-top:12px;padding:12px;border:1px solid var(--bd);border-radius:16px;background:var(--c2)}.tkh{font:600 15px 'Barlow Condensed',sans-serif;letter-spacing:.04em;text-transform:uppercase}
 .tkf textarea{width:100%;box-sizing:border-box;border-radius:12px;border:1px solid var(--bd);background:var(--bg);color:var(--tx);padding:10px 12px;font:15px Barlow,sans-serif;resize:vertical}
 .msg{white-space:pre-line}
-.rpush{position:fixed;left:50%;top:calc(env(safe-area-inset-top,0px) + 12px);z-index:10000;width:min(400px,calc(100% - 24px));transform:translate(-50%,-140%) scale(.96);opacity:0;transition:transform .45s cubic-bezier(.2,1.3,.4,1),opacity .3s;border-radius:22px;padding:14px 16px 12px;overflow:hidden;color:#fff;box-shadow:0 18px 50px rgba(0,0,0,.45),0 0 0 1px rgba(255,255,255,.14) inset;cursor:pointer}
+.rpush{position:fixed;left:50%;top:calc(var(--sat) + 12px);z-index:10000;width:min(400px,calc(100% - 24px));transform:translate(-50%,-140%) scale(.96);opacity:0;transition:transform .45s cubic-bezier(.2,1.3,.4,1),opacity .3s;border-radius:22px;padding:14px 16px 12px;overflow:hidden;color:#fff;box-shadow:0 18px 50px rgba(0,0,0,.45),0 0 0 1px rgba(255,255,255,.14) inset;cursor:pointer}
 .rpush.in{transform:translate(-50%,0) scale(1);opacity:1}.rpush.out{transform:translate(-50%,-140%);opacity:0;transition:.25s}
 .rpush.up{background:linear-gradient(135deg,#1e6b4f,#2fa476 55%,#7fd3a2)}.rpush.dn{background:linear-gradient(135deg,#7a2a2a,#c4524a 55%,#f08a82)}
 .rp-glow{position:absolute;inset:0;background:linear-gradient(110deg,transparent 30%,rgba(255,255,255,.35) 50%,transparent 70%);transform:translateX(-120%);animation:rpS 1.6s .35s ease-out}
@@ -459,7 +460,7 @@ button.yl{background:linear-gradient(180deg,#ffc414,#f2ae00)!important}
 .thsel{display:flex;gap:8px}.thsel button{flex:1;min-height:46px;border-radius:12px;border:2px solid var(--ln,#2c434d);background:transparent;color:var(--mu);font:600 14px "Barlow Condensed",sans-serif;letter-spacing:.03em;text-transform:uppercase}.thsel button.on{border-color:#1fe39b;color:var(--tx);background:#1fe39b1a}
 :root[data-theme=light] .thsel button{border-color:#cdb895}:root[data-theme=light] .thsel button.on{border-color:#1d1712;background:#1d17120d}
 .admh{width:100%;flex-basis:100%;font-size:12px;color:var(--mu);margin-top:6px;text-align:center}.admh.off{color:var(--wr)}
-#acb{position:fixed;top:calc(86px + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);width:calc(100% - 20px);max-width:460px;z-index:60;display:flex;flex-direction:column;gap:6px}
+#acb{position:fixed;top:calc(86px + var(--sat));left:50%;transform:translateX(-50%);width:calc(100% - 20px);max-width:460px;z-index:60;display:flex;flex-direction:column;gap:6px}
 #acb button{display:flex;align-items:center;gap:10px;width:100%;text-align:left;padding:11px 13px;border-radius:16px;border:2px solid #ff4d4d;background:linear-gradient(180deg,#3a1418f2,#2a0e12f2);color:#fff;box-shadow:0 8px 28px #0008,0 0 0 0 #ff4d4d88;animation:acbp 1.6s ease-out infinite;font:inherit}
 #acb .acp{font-size:22px;animation:acbr 1.2s ease-in-out infinite}#acb .tx{flex:1;min-width:0;font-size:12.5px;color:#ffd9d9}#acb .tx b{display:block;font-size:14.5px;color:#fff}#acb em{font-style:normal;font-weight:700;font-size:12px;letter-spacing:.04em;text-transform:uppercase;color:#ff8a8a}
 @keyframes acbp{0%{box-shadow:0 8px 28px #0008,0 0 0 0 #ff4d4d88}100%{box-shadow:0 8px 28px #0008,0 0 0 12px #ff4d4d00}}@keyframes acbr{0%,100%{transform:rotate(0)}20%{transform:rotate(-14deg)}40%{transform:rotate(12deg)}60%{transform:rotate(-6deg)}}
@@ -467,6 +468,29 @@ button.yl{background:linear-gradient(180deg,#ffc414,#f2ae00)!important}
 .lbad{color:var(--er)!important;border-color:#ff5c5c66!important}
 .tkfile{display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:12px;border:1.5px solid #1fe39b66;background:#1fe39b12}.tkfile span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13.5px}.tkfile button{width:36px;height:36px;padding:0;flex:none}
 .row:has(>.admh){flex-wrap:wrap}
+
+/* карточка файла/чека в чате */
+.fcard{flex:none;align-self:flex-start;width:min(300px,86%);border-radius:18px;border:1px solid var(--ol2,#ffffff1f);background:#16242c;position:relative;overflow:hidden;margin:2px 0}
+.fcard.me{align-self:flex-end}
+.fc1{display:flex;align-items:center;gap:12px;padding:12px 12px 12px 12px;cursor:pointer}
+.fci{flex:none;width:46px;height:46px;border-radius:12px;display:grid;place-items:center;background:#2ff0a61f;color:#5fe6b4}
+.fci svg{width:24px;height:24px}
+.fcn{min-width:0;flex:1;display:flex;flex-direction:column;line-height:1.25}
+.fcn b{font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fcn small{opacity:.65;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fcd{flex:none;width:40px;height:40px;border-radius:12px;border:0;background:transparent;color:#5fe6b4;display:grid;place-items:center;padding:0}
+.fcd svg{width:22px;height:22px}.fcd:active{background:#2ff0a626}
+.fc2{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 12px;border-top:1px solid #ffffff14}
+.fcs{display:flex;align-items:center;gap:6px;font-size:13px;opacity:.85}.fcs svg{width:17px;height:17px}
+.fcb{display:flex;align-items:center;gap:6px;border-radius:12px;padding:7px 12px;border:1px solid #5fe6b466;background:#2ff0a61a;color:#7ff5d6;font-weight:600;font-size:13px}.fcb svg{width:16px;height:16px}
+.fcard.ok .fcs{color:#34d399;opacity:1}.fcard.bad .fcs{color:#ff6b6b;opacity:1}
+.fcard.chk .fcs svg{animation:fcspin 1s linear infinite}
+.fcw{position:absolute;inset:0;pointer-events:none;background:linear-gradient(100deg,transparent 20%,#5fe6b42e 45%,#ffffff24 50%,#5fe6b42e 55%,transparent 80%);transform:translateX(-100%);animation:fcwave 1.3s ease-in-out infinite}
+@keyframes fcspin{to{transform:rotate(360deg)}}@keyframes fcwave{to{transform:translateX(100%)}}
+:root[data-theme=light] .fcard{background:#f5eee2;border-color:#dccdb6;color:#2f2418}
+:root[data-theme=light] .fci{background:#e6d9c6;color:#6b4e33}:root[data-theme=light] .fcd{color:#6b4e33}
+:root[data-theme=light] .fcb{background:#202225;border-color:#000;color:#fff}:root[data-theme=light] .fc2{border-color:#dccdb6}
+:root[data-theme=light] .fcw{background:linear-gradient(100deg,transparent 20%,#c9a77a40 45%,#ffffff80 50%,#c9a77a40 55%,transparent 80%)}
 </style></head><body>
 <div id="toast"></div>
 <div id="lock"><div style="font-size:40px">⛔</div><h2 id="lm"></h2><div class="mut" id="lr"></div></div>
@@ -891,8 +915,20 @@ function doCancel(id){const o=S.orders.find(x=>x.id===id),c=S.cx,u=me(),R=S.role
 function sInfo(o){const su=S.U.find(x=>x.id===o.sid);if(!su)return'';
  return`<div class="mi"><div class="row sp"><span class="mut U" style="font-size:10px">Покупатель</span><span class="tag ${su.on?'':'w'}">${su.on?'в сессии':'вне сессии'}</span></div><div style="font:600 20px 'Barlow Condensed',sans-serif;margin-top:2px">${su.n}${su.emp?` <span class="mut" style="font:500 12px Barlow,sans-serif">№ ${esc(su.emp)}</span>`:''}</div>${su.tg?`<a class="tgl" href="https://t.me/${encodeURIComponent(su.tg.slice(1))}" target="_blank" rel="noopener noreferrer">${esc(su.tg)}</a>`:''}</div>`}
 function pInfo(o){return S.role==='maker'?(o.sap?`<div class="who2" style="margin:0 0 10px">Покупатель <b>${esc(o.sap)}</b></div>`:''):S.role==='sap'?mInfo(o):mInfo(o)+sInfo(o)}
+const FIC='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg>',
+ DLI='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11"/><path d="M7 10l5 5 5-5"/><path d="M5 20h14"/></svg>',
+ SHI='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6z"/><path d="M9 12l2 2 4-4"/></svg>';
+const isCheck=f=>/^Покупатель/.test(f.by||'')&&!f.tkev;
+function fCard(o,f,i){const mine=S.role==='sap'?'Покупатель':S.role==='maker'?'Мерчант':'Админ',ext=((f.name||'').match(/\.([a-z0-9]{2,5})$/i)||[,''])[1].toUpperCase(),img=/^image\//.test(f.type||''),ck=isCheck(f),cs=f.ck&&!(f.ck.st==='run'&&Date.now()-f.ck.ts>30000)?f.ck.st:'',
+ stT=cs==='ok'?'Чек подтверждён':cs==='bad'?'Чек не прошёл проверку':cs==='run'?'Проверяем чек…':'Чек не проверен',canCheck=ck&&S.role!=='sap'&&cs!=='run';
+ return`<div class="fcard ${f.by.startsWith(mine)?'me':''} ${cs==='run'?'chk':''} ${cs||''}" data-fi="${i}"><div class="fc1" onclick="viewF(${o.id},${i})"><span class="fci">${FIC}</span><span class="fcn"><b>${esc(ck?dlName(o,f,i):f.name)}</b><small>${img?'Фото → PDF':ext||'Файл'}${f.size?' · '+kb(f.size):''} · ${esc(f.by)} · ${hm(f.ts)}</small></span><button class="fcd" onclick="event.stopPropagation();dlF(${o.id},${i})" aria-label="Скачать">${DLI}</button></div>${ck?`<div class="fc2"><span class="fcs">${SHI}${stT}</span>${canCheck?`<button class="fcb" onclick="ckRun(${o.id},${i})">${SHI}Проверить</button>`:''}</div>`:''}${cs==='run'?'<i class="fcw"></i>':''}</div>`}
+async function ckRun(id,i){const o=S.orders.find(x=>x.id===id),f=o&&o.files[i];if(!f||(f.ck&&f.ck.st==='run'))return;f.ck={st:'run',ts:Date.now()};render();if(S.od===id)deal(id);
+ let r=null;try{const tg=window.Telegram&&window.Telegram.WebApp,h={'Content-Type':'application/json'};if(tg&&tg.initData)h['X-Tg-Init-Data']=tg.initData;const q=await fetch('/api/check',{method:'POST',headers:h,body:JSON.stringify({key:f.dk||'',oid:id,sum:o.sum,bank:o.bank})});r=await q.json()}catch(e){}
+ await new Promise(r=>setTimeout(r,1800));
+ if(r&&r.status==='ok')f.ck={st:'ok',ts:Date.now(),info:r.info||''};else if(r&&r.status==='bad')f.ck={st:'bad',ts:Date.now(),info:r.info||''};else{delete f.ck;toast(r&&r.message||'Проверка чеков заработает после подключения API')}
+ render();if(S.od===id)deal(id)}
 function chatBox(o,live){const mine=S.role==='sap'?'Покупатель':S.role==='maker'?'Мерчант':'Админ';
- return`<div class="mut lb">Чат${live?'':' сделки'}</div><div class="chat">${o.msgs.length?o.msgs.map((m,j)=>{const k=m.indexOf(':'),w=k>0?m.slice(0,k):'',t0=k>0?m.slice(k+1).trim():m,t=S.role==='maker'?t0.replace(/\s*·\s*ордер №\s*\d+/g,''):t0;return`<div class="msg ${w===mine?'me':''}"><span class="mw">${w==='Покупатель'?esc(o.sap||'Покупатель'):w==='Мерчант'?esc(o.maker||(o.canc&&o.canc.length?o.canc[o.canc.length-1].maker:'')||'Мерчант'):w==='Админ'?'🛡 Администратор':'Система'}</span>${esc(t)}</div>`+(o.files||[]).map((f,i)=>f.mi!==j+1||f.tkev&&S.role==='maker'?'':`<div class="msg fmsg ${f.by.startsWith(mine)?'me':''}" onclick="viewF(${o.id},${i})"><span class="mw">${esc(f.by)} · ${hm(f.ts)}</span>${CLIPs}${esc(f.name)}</div>`).join('')}).join('')+(o.files||[]).map((f,i)=>(f.mi>0&&f.mi<=o.msgs.length)||f.tkev&&S.role==='maker'?'':`<div class="msg fmsg ${f.by.startsWith(mine)?'me':''}" onclick="viewF(${o.id},${i})"><span class="mw">${esc(f.by)} · ${hm(f.ts)}</span>${CLIPs}${esc(f.name)}</div>`).join(''):(o.files||[]).length?'':'<div class="empty">Сообщений нет</div>'}${!o.msgs.length&&(o.files||[]).length?(o.files||[]).map((f,i)=>f.tkev&&S.role==='maker'?'':`<div class="msg fmsg" onclick="viewF(${o.id},${i})"><span class="mw">${hm(f.ts)}</span>${CLIPs}${esc(f.name)}</div>`).join(''):''}</div>${live&&S.role==='admin'&&o.st==='work'?`<div class="row chin"><input id="msg" placeholder="Написать как администратор" onkeydown="if(event.key==='Enter')say(${o.id})"><button class="go" onclick="say(${o.id})" aria-label="Отправить">➤</button></div>`:''}${live&&S.role!=='admin'?`<div class="row chin"><button class="s clip" onclick="attach(${o.id})" aria-label="Прикрепить файл">${CLIP}</button><input id="msg" placeholder="Сообщение" onkeydown="if(event.key==='Enter')say(${o.id})"><button class="go" onclick="say(${o.id})" aria-label="Отправить">➤</button></div>`:''}`}
+ return`<div class="mut lb">Чат${live?'':' сделки'}</div><div class="chat">${o.msgs.length?o.msgs.map((m,j)=>{const k=m.indexOf(':'),w=k>0?m.slice(0,k):'',t0=k>0?m.slice(k+1).trim():m,t=S.role==='maker'?t0.replace(/\s*·\s*ордер №\s*\d+/g,''):t0;return`<div class="msg ${w===mine?'me':''}"><span class="mw">${w==='Покупатель'?esc(o.sap||'Покупатель'):w==='Мерчант'?esc(o.maker||(o.canc&&o.canc.length?o.canc[o.canc.length-1].maker:'')||'Мерчант'):w==='Админ'?'🛡 Администратор':'Система'}</span>${esc(t)}</div>`+(o.files||[]).map((f,i)=>f.mi!==j+1||f.tkev&&S.role==='maker'?'':fCard(o,f,i)).join('')}).join('')+(o.files||[]).map((f,i)=>(f.mi>0&&f.mi<=o.msgs.length)||f.tkev&&S.role==='maker'?'':fCard(o,f,i)).join(''):(o.files||[]).length?'':'<div class="empty">Сообщений нет</div>'}${!o.msgs.length&&(o.files||[]).length?(o.files||[]).map((f,i)=>f.tkev&&S.role==='maker'?'':fCard(o,f,i)).join(''):''}</div>${live&&S.role==='admin'&&o.st==='work'?`<div class="row chin"><input id="msg" placeholder="Написать как администратор" onkeydown="if(event.key==='Enter')say(${o.id})"><button class="go" onclick="say(${o.id})" aria-label="Отправить">➤</button></div>`:''}${live&&S.role!=='admin'?`<div class="row chin"><button class="s clip" onclick="attach(${o.id})" aria-label="Прикрепить файл">${CLIP}</button><input id="msg" placeholder="Сообщение" onkeydown="if(event.key==='Enter')say(${o.id})"><button class="go" onclick="say(${o.id})" aria-label="Отправить">➤</button></div>`:''}`}
 // ---------- Поддержка ----------
 S.tk=[];
 function support(){if(S.role==='admin')return supList();const u=me(),R=S.role,sup=S.cfg.sup||'@orbit_support';
