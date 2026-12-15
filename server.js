@@ -529,6 +529,7 @@ function onState(prevData, newData) {
       const k = nkey('ib:' + rid, n);
       if (old.has(k) || sent.has(k) || !fresh(n)) continue;
       sent.add(k);
+      if (rid === 'admin' && (n.ico === '🤝' || n.ico === '✅')) continue; // Гера 15.12: взятие и завершение — админу без сообщения в бот
       schedulePush(chat, n, 0, { tg: rid === 'admin' ? 'главный админ' : rid });
     }
   }
