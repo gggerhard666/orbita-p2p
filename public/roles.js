@@ -34,9 +34,9 @@
     }
   }
   window.ORBIT_ME_READY.then(function (me) {
-    if (!me) { show(); return; }
+    if (!me) { show(); waitState(function () { try { window.ORBIT_RESTORE && window.ORBIT_RESTORE(true); } catch (e) {} }); return; }
     waitState(function () {
-      try { apply(me); if (typeof cl === 'function') cl(); render(); } catch (e) { console.error(e); }
+      try { apply(me); if (typeof cl === 'function') cl(); render(); if (window.ORBIT_RESTORE) window.ORBIT_RESTORE(!!me.super); } catch (e) { console.error(e); }
       show();
     });
   });

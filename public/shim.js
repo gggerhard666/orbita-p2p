@@ -18,6 +18,18 @@
     }
   } catch (e) {}
   function hdr() { var h = { 'Content-Type': 'application/json' }; var d = tg && tg.initData; if (d) h['X-Tg-Init-Data'] = d; h['X-Vis'] = document.hidden ? '0' : '1'; h['X-Client'] = CID; if (window.ORBIT_BASE) h['X-Base-Ts'] = String(window.ORBIT_BASE); return h; }
+  // Перезагрузка с сохранением экрана: роль (для главного админа), вкладка, открытая сделка и введённый текст.
+  function reloadSoft(now) {
+    if (window.ORBIT_RELOADING) return; window.ORBIT_RELOADING = 1;
+    var t0 = Date.now();
+    (function w() {
+      var a = document.activeElement;
+      if (!now && a && /INPUT|TEXTAREA/.test(a.tagName) && a.value && Date.now() - t0 < 60000) return setTimeout(w, 1000); // человек печатает — подождём
+      try { window.ORBIT_SAVE && window.ORBIT_SAVE(); } catch (e) {}
+      location.reload();
+    })();
+  }
+  window.ORBIT_RELOAD = reloadSoft;
   function api(path, opt) {
     return fetch('/api/doc?path=' + encodeURIComponent(path) + (opt && opt.since ? '&since=' + opt.since : ''),
       { method: (opt && opt.method) || 'GET', headers: hdr(), body: opt && opt.body, cache: 'no-store' })
@@ -25,7 +37,7 @@
         if (!r.ok && r.status !== 409) throw new Error('http ' + r.status);
         var ld = r.headers.get('X-Leader'); if (ld != null) window.ORBIT_LEADER = ld === '1';
         var av = r.headers.get('X-App-Ver');
-        if (av) { if (!window.ORBIT_VER) window.ORBIT_VER = av; else if (av !== window.ORBIT_VER && !window.ORBIT_RELOADING) { window.ORBIT_RELOADING = 1; setTimeout(function () { location.reload(); }, 300); } }
+        if (av) { if (!window.ORBIT_VER) window.ORBIT_VER = av; else if (av !== window.ORBIT_VER && !window.ORBIT_RELOADING) setTimeout(function () { reloadSoft(); }, 300); }
         if (r.status === 409) return r.json().then(function (j) { var e = new Error('conflict'); e.conflict = j; throw e; });
         return r.json();
       });
@@ -41,7 +53,7 @@
           // Сервер склеил наши изменения с чужими: забираем общий результат сразу.
           if (j && j.merged) { force[path] = 1; kick(path); }
           else if (j && j.ts && st) { window.ORBIT_BASE = j.ts; window.ORBIT_BASEJ = data.j; }
-        }, function (e) { if (e && e.conflict && e.conflict.reload && !window.ORBIT_RELOADING) { window.ORBIT_RELOADING = 1; location.reload(); } throw e; });
+        }, function (e) { if (e && e.conflict && e.conflict.reload) reloadSoft(true); throw e; });
       },
       onSnapshot: function (cb) {
         var stop = false, ts = 0, timer;
