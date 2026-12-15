@@ -209,6 +209,44 @@ function readBody(req) {
   });
 }
 
+
+// ---------- Раскрытие короткой ссылки Bybit (i.bybit.com/код → длинная ссылка на приватный ордер) ----------
+const expCache = new Map();
+const BYBIT_HOST = h => /(^|\.)(bybit|bybitglobal|bybit-exchange)\.[a-z.]{2,10}$/i.test(h);
+async function expandBybit(short) {
+  const c = expCache.get(short); if (c && c.exp > Date.now()) return c.r;
+  let cur = short, hops = 0, last = 0, r;
+  const UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1';
+  try {
+    while (hops < 8) {
+      const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 6000);
+      let resp; try { resp = await fetch(cur, { redirect: 'manual', signal: ctl.signal, headers: { 'user-agent': UA, 'accept': 'text/html,*/*', 'accept-language': 'ru-RU,ru;q=0.9' } }); } finally { clearTimeout(t); }
+      last = resp.status;
+      const loc = resp.headers.get('location');
+      if (resp.status >= 300 && resp.status < 400 && loc) {
+        const nx = new URL(loc, cur);
+        if (nx.protocol !== 'https:' || !BYBIT_HOST(nx.hostname)) { // ссылка на приложение (bybitapp://…) — ищем внутри https-адрес
+          const inner = decodeURIComponent(nx.href).match(/https:\/\/[^\s"'&]*bybit[^\s"'&]*/i);
+          if (inner) { cur = inner[0]; }
+          break;
+        }
+        cur = nx.href; hops++; continue;
+      }
+      if (resp.status === 200) { // переход может быть внутри страницы: meta refresh / location.href
+        const html = (await resp.text()).slice(0, 200000);
+        const m = html.match(/http-equiv=["']?refresh["']?[^>]*url=([^"'>\s]+)/i) || html.match(/location(?:\.href)?\s*=\s*["'](https:\/\/[^"']+)["']/i) || html.match(/["'](https:\/\/www\.bybit[a-z]*\.[a-z.]+\/[^"']*(?:fiat|p2p|otc)[^"']*)["']/i);
+        if (m) { const nx = new URL(m[1].replace(/&amp;/g, '&'), cur); if (nx.protocol === 'https:' && BYBIT_HOST(nx.hostname) && nx.href !== cur) { cur = nx.href; hops++; continue; } }
+      }
+      break;
+    }
+    const ok = cur !== short && last < 400;
+    r = ok ? { ok: true, url: cur, hops } : { ok: false, status: last, url: short };
+  } catch (e) { r = { ok: false, error: String(e.name || e.message || e).slice(0, 60), url: short }; }
+  console.log(r.ok ? `Ссылка раскрыта: ${short} → ${r.url}` : `Ссылка не раскрылась: ${short} (${r.status || r.error})`);
+  expCache.set(short, { r, exp: Date.now() + (r.ok ? 10 : 1) * 60000 });
+  return r;
+}
+
 const server = http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url, 'http://x');
@@ -235,6 +273,13 @@ const server = http.createServer(async (req, res) => {
       const qs = new URLSearchParams({ s: dlSig(key), n: url.searchParams.get('n') || 'file' });
       const base = WEBAPP_URL.startsWith('http') ? WEBAPP_URL : `http://${req.headers.host}/`;
       return send(res, 200, { url: base + 'dl/' + key + '?' + qs });
+    }
+    if (p === '/api/expand') {
+      const who = TOKEN ? checkInitData(req.headers['x-tg-init-data']) : null;
+      if (REQUIRE_TG && !who) return send(res, 401, { error: 'telegram_only' });
+      const u = String(url.searchParams.get('u') || '').trim();
+      if (!/^https:\/\/i\.bybit\.com\/[A-Za-z0-9]{4,20}\/?$/.test(u)) return send(res, 200, { ok: false, error: 'not_short', url: u });
+      return send(res, 200, await expandBybit(u));
     }
     if (p === '/api/check' && req.method === 'POST') {
       const who = TOKEN ? checkInitData(req.headers['x-tg-init-data']) : null;
