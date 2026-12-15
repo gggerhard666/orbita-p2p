@@ -56,6 +56,7 @@ try {
 var lastTs = 0;
 // История последних версий общего состояния: нужна для слияния изменений с разных телефонов.
 const RANK = { feed: 0, work: 1, done: 2, cnl: 2 };
+const SAFE_SHORT = /^https:\/\/i\.bybit\.com\/[A-Za-z0-9]{5,16}\/?$/, SAFE_LONG = /^https:\/\/www\.bybit\.com(\/[a-z]{2}(-[A-Z]{2})?)?\/(fiat\/trade\/otc|p2p)(\/[A-Za-z0-9_-]+)*\/?(\?[A-Za-z0-9_-]+=[A-Za-z0-9_.-]*(&[A-Za-z0-9_-]+=[A-Za-z0-9_.-]*)*)?$/, safeLink = u => typeof u === 'string' && u.length <= 300 && (SAFE_SHORT.test(u) || SAFE_LONG.test(u));
 function guardOrders(cur, inc) {
   if (!cur || !inc || !Array.isArray(cur.orders) || !Array.isArray(inc.orders)) return null;
   const byId = new Map(cur.orders.map(o => [o.id, o]));
@@ -70,7 +71,11 @@ function guardOrders(cur, inc) {
     return o;
   });
   if (fixed) console.log('Защита заявок: не дал откатить', fixed);
-  return fixed ? inc : null;
+  // Защита ссылок: в состояние попадают только ссылки строго официального формата Bybit
+  let bad = 0;
+  inc.orders.forEach(o => { if (o && o.mlink && !safeLink(o.mlink)) { const c = byId.get(o.id); console.log(`⚠️ ОПАСНАЯ ССЫЛКА в заявке #${o.id} убрана: ${JSON.stringify(String(o.mlink).slice(0, 120))}`); o.mlink = c && safeLink(c.mlink) ? c.mlink : ''; bad++; } });
+  (Array.isArray(inc.U) ? inc.U : []).forEach(u => { if (u && u.link && !safeLink(u.link)) { console.log(`⚠️ ОПАСНАЯ ССЫЛКА мерчанта ${u.n || u.id} убрана: ${JSON.stringify(String(u.link).slice(0, 120))}`); u.link = ''; u.linkId = ''; u.on = 0; u.exp = 0; bad++; } });
+  return fixed || bad ? inc : null;
 }
 var versions = new Map(); // ts -> j
 function remember(ts, data) {
