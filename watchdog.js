@@ -14,6 +14,7 @@ const LIM = {
   guardFix: 3,          // сколько раз защита не дала откатить заявку за 10 минут
   rssMb: 400,           // память сервера
   stateKb: 3000,        // размер общего состояния
+  dgFail: 3,            // сбоев связи с Datagrab (проверка чеков) за 30 минут
 };
 
 module.exports = function startWatchdog(ctx) {
@@ -70,6 +71,14 @@ module.exports = function startWatchdog(ctx) {
   process.on('uncaughtException', e => { note('error', e.stack || e.message); console.error('Необработанная ошибка:', e); alert('uncaught', 'crit', 'Необработанная ошибка на сервере: ' + (e.message || e).toString().slice(0, 300)); });
   process.on('unhandledRejection', e => { note('error', (e && e.message) || String(e)); console.error('Необработанный отказ:', e); });
 
+  // сбои связи с Datagrab (сам чекер не трогаем — только читаем его строки в логах).
+  // Не считаем: ошибку разбора конкретного файла (reason error / not_pdf) и ключ/оплату (о них чекер пишет сам).
+  const origLog = console.log.bind(console);
+  console.log = (...a) => {
+    const s = a.map(x => String(x)).join(' ');
+    if (/^Datagrab: error \(/.test(s) && !/\((error|not_pdf|unpaid|forbidden)\)/.test(s)) note('dg', s);
+    origLog(...a);
+  };
   // считаем ошибки из логов сервера
   const origErr = console.error.bind(console);
   console.error = (...a) => {
@@ -118,6 +127,7 @@ module.exports = function startWatchdog(ctx) {
       alert('errors', 'crit', `Много ошибок на сервере: ${count('error')} за 10 мин. Последние:\n${last}`, 30);
     }
     if (count('pushFail') >= LIM.pushFail) alert('push', 'crit', `Не доходят уведомления в Telegram: ${count('pushFail')} неудач за 10 мин.`, 30);
+    if (count('dg', 30 * MIN) >= LIM.dgFail) alert('dg', 'warn', `Проверка чеков: сервис Datagrab не отвечает (${count('dg', 30 * MIN)} сбоя за 30 мин). Кнопка «Проверить» пока выдаёт ошибку, сверяйте поступления вручную.`, 6 * 60);
     if (count('conflict') >= LIM.conflicts) alert('conflict', 'warn', `У кого-то открыта старая копия приложения: ${count('conflict')} отклонённых сохранений за 10 мин. Ей нужно перезайти.`, 60);
     if (count('guard') >= LIM.guardFix) alert('guard', 'warn', `Защита ${count('guard')} раз за 10 мин не дала откатить заявки. Данные целы, но кто-то работает с устаревшего экрана.`, 60);
     const rss = Math.round(process.memoryUsage().rss / 1048576);
