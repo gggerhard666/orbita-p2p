@@ -524,6 +524,7 @@ async function onArchive(m) {
 }
 
 async function onStart(m) {
+  guideFail.clear(); setTimeout(() => guideCheck(parseJ((docs.get('state/main') || {}).data)), 1500); // нажал /start → можно снова пробовать прислать видео
   const isSuper = SUPER_ADMIN && String(m.from.id) === SUPER_ADMIN;
   const text = 'Добро пожаловать в Орбиту P2P.' + (isSuper ? '\nВы главный администратор.' : '') + '\nНажмите кнопку ниже, чтобы открыть приложение.';
   const payload = { chat_id: m.chat.id, text };
@@ -533,6 +534,7 @@ async function onStart(m) {
 }
 
 startBot();
+setTimeout(() => guideCheck(parseJ((docs.get('state/main') || {}).data)), 5000);
 WD = require('./watchdog.js')({
   tg, TOKEN, SUPER_ADMIN, WEBAPP_URL, DATA_DIR,
   getState: () => parseJ((docs.get('state/main') || {}).data),
@@ -571,10 +573,60 @@ const onlineM = u => !!(u && u.r === 'maker' && u.on && (u.expAt || 0) > Date.no
 const readyFor = (u, o) => !!(u && onlineM(u) && u.ready && !restricted(u) && o.sum >= u.ready.min && o.sum <= u.ready.max);
 const fmt = n => Number(n || 0).toLocaleString('ru-RU');
 
+// ---------- Видеоинструкция после регистрации ----------
+// Когда у человека появляется подтверждённая роль (покупатель / мерчант) и известен его Telegram,
+// бот один раз присылает ему видео: покупателю — preview/buyer.mp4, мерчанту — preview/merchant.mp4.
+// Кто уже был в системе до этой функции, видео не получает (помечаются при первом запуске).
+const GUIDE = {
+  sap: ['buyer.mp4', '🎬 Видеоинструкция для покупателя Орбиты P2P: как открыть сделку и получить реквизиты.'],
+  maker: ['merchant.mp4', '🎬 Видеоинструкция для мерчанта Орбиты P2P: как начать сессию, взять заявку и провести сделку.'],
+};
+const GUIDE_F = path.join(DATA_DIR, '.guide-sent.json');
+let guideSent = null; try { guideSent = JSON.parse(fs.readFileSync(GUIDE_F, 'utf8')); } catch (e) {}
+const guideFid = {}, guideFail = new Map();
+let guideBusy = false;
+const guideReady = u => u && u.tgId && String(u.tgId) !== SUPER_ADMIN && GUIDE[u.r] && u.st !== 'pending' && u.st !== 'bad';
+async function sendGuide(chatId, role) {
+  const g = GUIDE[role];
+  if (guideFid[role]) return tg('sendVideo', { chat_id: chatId, video: guideFid[role], caption: g[1], supports_streaming: true });
+  const fd = new FormData();
+  fd.append('chat_id', String(chatId)); fd.append('caption', g[1]); fd.append('supports_streaming', 'true');
+  fd.append('width', '780'); fd.append('height', '1688');
+  fd.append('video', new Blob([fs.readFileSync(path.join(PUBLIC, 'preview', g[0]))], { type: 'video/mp4' }), g[0]);
+  const r = await fetch(`https://api.telegram.org/bot${TOKEN}/sendVideo`, { method: 'POST', body: fd });
+  const j = await r.json().catch(() => ({}));
+  if (!j.ok) throw new Error(j.description || ('HTTP ' + r.status));
+  if (j.result && j.result.video) guideFid[role] = j.result.video.file_id;
+}
+async function guideCheck(S) {
+  if (!TOKEN || guideBusy || !S) return;
+  const save = () => { try { fs.writeFileSync(GUIDE_F, JSON.stringify(guideSent)); } catch (e) {} };
+  if (!guideSent) { // первый запуск: всех, кто уже работает, считаем получившими
+    guideSent = {}; (S.U || []).forEach(u => { if (guideReady(u)) guideSent[u.id + ':' + u.r] = 'old'; }); save(); return;
+  }
+  guideBusy = true;
+  try {
+    for (const u of S.U || []) {
+      if (!guideReady(u)) continue;
+      const k = u.id + ':' + u.r, nm = u.tg || u.n || u.id;
+      if (guideSent[k] || Date.now() - (guideFail.get(k) || 0) < 3600000) continue;
+      try {
+        await sendGuide(u.tgId, u.r);
+        guideSent[k] = Date.now(); save();
+        console.log(`Видеоинструкция (${u.r === 'sap' ? 'покупатель' : 'мерчант'}) отправлена: ${nm}`);
+      } catch (e) {
+        guideFail.set(k, Date.now());
+        console.error(`Видеоинструкция НЕ отправлена ${nm}: ${e.message}${/blocked|initiate|not found/i.test(e.message) ? ' (не нажал /start в боте)' : ''}`);
+      }
+    }
+  } finally { guideBusy = false; }
+}
+
 function onState(prevData, newData) {
   if (!TOKEN) return;
   const A = parseJ(prevData), B = parseJ(newData);
   if (!B) return;
+  guideCheck(B);
   const old = new Set();
   if (A) {
     (A.U || []).forEach(u => (u.inbox || []).forEach(n => old.add(nkey(u.id, n))));
