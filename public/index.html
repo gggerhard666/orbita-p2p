@@ -1247,11 +1247,11 @@ function prof(){const u=me();if(!u)return'';if(u.r==='maker'&&rs(u))return`<div 
  const byDay={};mine.forEach(o=>{const k=ymd(o.dt);byDay[k]=(byDay[k]||0)+1});const best=Math.max(0,...Object.values(byDay)),avgT=mine.length?mine.reduce((t,o)=>t+(o.dt-o.tk),0)/mine.length:0,since=mine.length?Math.min(...mine.map(o=>o.dt)):0;
  const live=isM?u.on&&u.exp>0:u.on,tiles=[['Ср. курс сегодня',td.length?f2(ar(sum(td),us(td))):'—'],['Ср. время сделки',mine.length?dur(avgT):'—'],['Сделок сегодня',td.length]];
  return`<div class="pf-h"><div><div class="mut U">${isM?'Мерчант':'Покупатель'}</div><h2 style="margin:2px 0 0;font-size:26px">${u.n}</h2></div><span class="tag ${live?'':'e'}">${isM?(live?'онлайн':'офлайн'):(live?'в сессии':'вне сессии')}</span></div>
- <div class="pf-g"><div class="pf-c pf-today"><div class="U pf-k">Сегодня</div><div class="pf-n">${td.length}</div><div class="pf-l">сделок выполнено</div><div class="pf-s">${fm(sum(td))} ₽<br>${fm(+us(td).toFixed(2))} USDT</div></div>
+ <div class="pf-g"><div class="pf-c pf-today"><div class="U pf-k">Сегодня</div><div class="pf-n">${td.length}</div><div class="pf-l">сделок выполнено</div><div class="pf-s">${isM?`<div class="pf2"><span>${fm(sum(td))} ₽<br>${fm(+us(td).toFixed(2))} USDT</span><span class="pf2r">курс ${td.length?f2(ar(sum(td),us(td))):'—'}<br>время ${td.length?dur(td.reduce((t,o)=>t+(o.dt-o.tk),0)/td.length):'—'}</span></div>`:`${fm(sum(td))} ₽<br>${fm(+us(td).toFixed(2))} USDT`}</div></div>
  ${isM?`<div class="pf-c pf-all"><div class="U pf-k">За всё время</div><div class="pf-n">${fm(mine.length)}</div><div class="pf-l">сделок выполнено</div><div class="pf-s">${fm(sum(mine))} ₽<br>${fm(+us(mine).toFixed(2))} USDT</div></div>`:`<div class="pf-c pf-today"><div class="U pf-k">Средний курс</div><div class="pf-n">${td.length?f2(ar(sum(td),us(td))):'—'}</div><div class="pf-l">за сегодня</div><div class="pf-s">₽ за 1 USDT<br>текущий: ${f2(S.rate)}</div></div>`}</div>
  ${isM?rkCard(u):''}
  ${isM?`<div class="card"><div class="row sp"><b class="U" style="font:600 14px 'Barlow Condensed',sans-serif">Последние 7 дней</b><span class="mut">рекорд за день: ${best}</span></div><div class="spk">${days.map(([a,n],i)=>`<div class="${i===6?'td':''}"><span>${n}</span><i style="height:${Math.max(3,n/mx*70)}px"></i><em>${i===6?'сег':new Date(a).toLocaleDateString('ru-RU',{weekday:'short'})}</em></div>`).join('')}</div></div>
- <div class="kp k3">${tiles.map(([l,v])=>`<div><span class="mut">${l}</span><b>${v}</b></div>`).join('')}</div>`:''}
+ `:''}
 
  
  ${ntCard()}
@@ -1295,6 +1295,7 @@ seed();tkDecay();render();
 @keyframes pfblink{0%,100%{opacity:1}50%{opacity:.15}}
 :root[data-theme=light] .pill.pw{border-color:#3f8f6c!important;box-shadow:0 0 0 1px #3f8f6c40!important}:root[data-theme=light] .pill.pw b{color:#2f7a58!important}:root[data-theme=light] .pill.pfd b{color:#c46a12!important}
 @media (prefers-reduced-motion:reduce){.pill.pfd::after{animation:none}}
+.pf2{display:flex;justify-content:space-between;gap:6px}.pf2r{text-align:right;white-space:nowrap}
 </style>
 <script>
 // Звёздное небо на фоне: мелкие мерцающие звёзды и редкие падающие (по просьбе Геры, «как небо в Rolls-Royce»).
