@@ -297,6 +297,12 @@ const server = http.createServer(async (req, res) => {
       console.log(`Вход в мини-апп: id ${u.id} @${u.username || '-'}${SUPER_ADMIN && String(u.id) === SUPER_ADMIN ? ' (главный админ)' : ''}`);
       return send(res, 200, { tg: true, id: String(u.id), username: u.username || '', super: !!SUPER_ADMIN && String(u.id) === SUPER_ADMIN });
     }
+    // Видео-превью для профиля бота (публичные инструкции)
+    if (p === '/preview/merchant.mp4' || p === '/preview/buyer.mp4') {
+      const b = fs.readFileSync(path.join(PUBLIC, p.slice(1)));
+      res.writeHead(200, { 'Content-Type': 'video/mp4', 'Content-Length': b.length, 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'public, max-age=3600' });
+      return res.end(b);
+    }
     if (p.startsWith('/dl/')) return serveDl(res, p.slice(4), url.searchParams);
     if (p === '/api/tmpfile' && req.method === 'POST') {
       const who = TOKEN ? checkInitData(req.headers['x-tg-init-data']) : null;
