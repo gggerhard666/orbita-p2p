@@ -2,7 +2,9 @@
 # Переменные — в файле .env рядом (скопируйте .env.example → .env и заполните). Данные — в папке ./data.
 services:
   orbita:
-    build: .
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile
     restart: always          # автоперезапуск: нужен Смотрителю (он перезапускает сервер при зависании)
     env_file: .env
     environment:
