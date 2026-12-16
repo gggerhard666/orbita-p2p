@@ -588,8 +588,8 @@ function render(){if(S._lr!==undefined&&S._lr!==vw())document.querySelectorAll('
  const rn=regNeed();$('#tabs').style.display=rn?'none':'';$('#fab').style.display=S.role==='sap'&&S.tab==='orders'?'block':'none';navTrack();{const vk=S.role+'|'+S.tab+'|'+S.filter+'|'+S.ppl,V=$('#v');if(S._vk!==vk)V._h=null;setH(V,rn?regView():vtop()+({orders,people,set,chat,me:prof,rep:report})[S.tab]());if(S._vk!==vk){S._vk=vk;V.classList.remove('vin');void V.offsetWidth;V.classList.add('vin')}}guard();tgBack()}
 // ---------- Заявки ----------
 function topBar(){const u=me();if(!u)return'';const nt=u.notice?`<div class="nt e" onclick="me().notice='';render()">${/^🔴 /.test(u.notice)?TSAD+esc(u.notice.slice(3)):u.notice} <span class="mut">(скрыть)</span></div>`:'';
- if(S.role==='maker'){const on=u.on&&u.exp>0;return nt+(on?`<div class="card"><div class="row sp"><b><span class="dot"></span> Вы онлайн</b><span class="tag ${u.exp<180?'w':''}">${mmss(u.exp)}</span></div><div class="mut" style="margin:6px 0 10px">Ссылка активна. По истечении вы автоматически уйдёте в офлайн.</div>${rdyBtn(u)}<button class="s" style="width:100%;margin-bottom:8px" onclick="goOnline()">Обновить ссылку</button><button class="p stop" onclick="goOff()">Завершить сессию</button></div>`
-  :`<div class="card"><b><span class="dot off"></span> Вы офлайн</b><div class="mut" style="margin:6px 0 10px">Чтобы брать заявки, выйдите онлайн с активной ссылкой на приватный ордер Bybit.</div><button class="p go" onclick="goOnline()">Начать сессию</button></div>`)}
+ if(S.role==='maker'){const on=u.on&&u.exp>0;return nt+(on?`<div class="card mses"><div class="row sp"><b><span class="dot"></span> Вы онлайн</b><span class="tag ${u.exp<180?'w':''}">${mmss(u.exp)}</span></div><div class="mrow"><button class="s" onclick="goOnline()">Обновить ссылку</button>${rdyBtn(u)}</div><div class="mend"><button class="sbtn end" onclick="goOff()">Завершить сессию</button></div></div>`
+  :`<div class="card mses row sp"><b><span class="dot off"></span> Вы офлайн</b><button class="sbtn start" onclick="goOnline()">Начать сессию</button></div>`)}
  if(S.role==='sap')return nt+`<div class="card row sp"><span><span class="dot ${u.on?'':'off'}"></span> ${u.on?'Вы в сессии':'Вы вне сессии'}</span><button class="sesb ${u.on?'stop':'go'}" onclick="shift()">${u.on?'Завершить сессию':'Начать сессию'}</button></div>`;return''}
 function shift(){const u=me();u.on=!u.on;if(!u.on){sClose(u);info('admin','⚪','Покупатель завершил сессию',u.n)}else{sOpen(u);S.mq.push({ts:Date.now()})}if(u.on)notify('sap',u.n+' начал сессию',0);render()}
 function rBan(u){return`<div class="card bancard"><div class="row sp"><b>⛔ Работа ограничена</b><span class="tag e">до ${until(u.until)}</span></div><div class="mut" style="margin-top:6px">${esc(u.reason||'')}</div><div class="mut" style="margin-top:8px;font-size:13px">Можно смотреть ожидающие заявки и правила. Брать заявки и начинать сессию нельзя до окончания ограничения.</div><button class="s" style="width:100%;margin-top:10px" onclick="rules()">📖 Читать правила</button></div>`}
@@ -1295,6 +1295,20 @@ seed();tkDecay();render();
 :root[data-theme=light] .pill.pw{border-color:#3f8f6c!important;box-shadow:0 0 0 1px #3f8f6c40!important}:root[data-theme=light] .pill.pw b{color:#2f7a58!important}:root[data-theme=light] .pill.pfd b{color:#c46a12!important}
 @media (prefers-reduced-motion:reduce){.pill.pfd::after{animation:none}}
 .pf2{display:flex;justify-content:space-between;gap:6px}.pf2r{text-align:right;white-space:nowrap}
+/* мерчант: компактная карточка сессии */
+.mses{padding:12px 14px}.mrow{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0}
+.mrow>button{width:100%!important;margin:0!important;min-height:50px!important;padding:6px 8px!important;font-size:12.5px!important}
+.mrow .rdyon{flex-direction:column;justify-content:center;gap:2px;text-align:center;position:relative}.mrow .rdyon span,.mrow .rdyon em{display:none}.mrow .rdyon .rdw{position:absolute;left:6px;top:50%;transform:translateY(-50%);width:26px;height:26px}.mrow .rdyon b{font-size:13px;padding-left:22px}
+.mrow .rdygo{gap:2px}.mrow .rdygo .rdw{width:24px;height:24px}.mrow .rdygo .rdw .rdi{width:20px;height:20px}
+.mend{text-align:center}
+button.sbtn{font:600 14px "Sora",sans-serif!important;letter-spacing:-.01em!important;text-transform:none!important;border-radius:999px!important;padding:10px 26px!important;min-height:0!important;color:#fff!important;border:none!important;cursor:pointer}
+button.sbtn.end{background:linear-gradient(180deg,#e2607a,#c4445f)!important;box-shadow:0 4px 14px #c4445f40!important}
+button.sbtn.start{background:linear-gradient(180deg,#22d896,#0fae76)!important;box-shadow:0 4px 14px #0fae7640!important}
+:root[data-theme=light] button.sbtn.end{background:#c9727a!important;box-shadow:none!important}:root[data-theme=light] button.sbtn.start{background:#5a9a7f!important;box-shadow:none!important}
+button.sesb{font:600 14px "Sora",sans-serif!important;letter-spacing:-.01em!important;text-transform:none!important;border-radius:999px!important;padding:10px 22px!important;min-height:0!important;border:none!important;min-width:170px}
+button.sesb.stop{background:linear-gradient(180deg,#e2607a,#c4445f)!important}button.sesb.go{background:linear-gradient(180deg,#22d896,#0fae76)!important}
+:root[data-theme=light] button.sesb.stop{background:#c9727a!important}:root[data-theme=light] button.sesb.go{background:#5a9a7f!important}
+.dot.off{background:#8a93a0!important;box-shadow:none!important;animation:none!important}
 </style>
 <script>
 // Звёздное небо на фоне: мелкие мерцающие звёзды и редкие падающие (по просьбе Геры, «как небо в Rolls-Royce»).
