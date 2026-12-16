@@ -336,9 +336,9 @@ const server = http.createServer(async (req, res) => {
       const buf = m[2] ? Buffer.from(m[3], 'base64') : Buffer.from(decodeURIComponent(m[3]));
       const S = parseJ((docs.get('state/main') || {}).data) || {}, o = (S.orders || []).find(x => x && x.id === b.oid) || { sum: +b.sum || 0 };
       let r; try { r = await viaDatagrab(buf, o); } catch (e) { r = { status: 'unavailable', message: 'Проверка не удалась, попробуйте ещё раз' }; console.error('Datagrab: ' + e.message); }
-      console.log(`Проверка чека #${b.oid || '?'} (${who && who.id ? 'id ' + who.id : 'без Telegram'}): ${r.status} · ${r.info || r.message || ''}`);
+      console.log(`Проверка чека #${b.oid || '?'} (${who && who.id ? 'id ' + who.id : 'без Telegram'}): ${r.status} · ${r.label || r.message || ''}${r.bank ? ' · ' + r.bank : ''}`);
       if (r.status === 'unavailable') return send(res, 200, { status: 'unavailable', message: r.message });
-      return send(res, 200, { status: r.status, info: r.info });
+      return send(res, 200, { status: r.status, info: r.info, label: r.label || '', bank: r.bank || '', who: r.who || '' });
     }
     if (p === '/api/dlsign') {
       const who = TOKEN ? checkInitData(req.headers['x-tg-init-data']) : null;
@@ -544,7 +544,7 @@ async function onPdfCheck(m) {
   const res = await viaDatagrab(buf, { sum });
   const ic = { ok: '✅', bad: '⛔', warn: '⚠️', unavailable: '🧾' }[res.status] || '🧾';
   console.log(`Проверка чека из чата бота: ${res.status}`);
-  await tg('sendMessage', { chat_id: chat, text: `${ic} Проверка чека (Datagrab): ${res.info || res.message}` + (sum ? '' : '\n(Чтобы сверить сумму, пришлите PDF с подписью, например: 5000)') });
+  await tg('sendMessage', { chat_id: chat, text: `${ic} ${res.label ? res.label + (res.bank ? ' · ' + res.bank : '') + '\n' : ''}${res.info || res.message}`  });
 }
 
 async function onStart(m) {
@@ -607,10 +607,10 @@ async function viaDatagrab(buf, o) {
   const h = crypto.createHash('sha256').update(buf).digest('hex');
   let cache = {}; try { cache = JSON.parse(fs.readFileSync(DG_CACHE_F, 'utf8')); } catch (e) {}
   let d = cache[h];
-  if (!d) {
+  if (!d || d.verdict === 'unknown') { // «недостаточно данных» не кэшируем навсегда — проверяем заново
     d = await DG.check(buf);
     if (d.verdict === 'not_configured') return { status: 'unavailable', message: 'Проверка чеков заработает после добавления ключа Datagrab' };
-    console.log(`Datagrab: ${d.verdict}${d.reason ? ' (' + d.reason + ')' : ''} · банк ${d.bank || '-'} · HTTP ${d.http || '-'} · ${d.ms || 0} мс${d.checksLeft != null ? ' · осталось проверок ' + d.checksLeft : ''}`);
+    console.log(`Datagrab: ${d.verdict}${d.reason ? ' (' + d.reason + ')' : ''} · банк ${d.bank || '-'} · HTTP ${d.http || '-'} · ${d.ms || 0} мс${d.checksLeft != null ? ' · осталось проверок ' + d.checksLeft : ''} · поля чека: ${d.cdKeys || '-'}`);
     if (d.verdict !== 'error') { cache[h] = d; const ks = Object.keys(cache); if (ks.length > 3000) delete cache[ks[0]]; try { fs.writeFileSync(DG_CACHE_F, JSON.stringify(cache)); } catch (e) {} } // за тот же файл второй раз не платим
   }
   if (d.verdict === 'error') {
@@ -618,15 +618,16 @@ async function viaDatagrab(buf, o) {
     if ((d.reason === 'unpaid' || d.reason === 'forbidden') && SUPER_ADMIN && Date.now() - dgAlertAt > 6 * 3600e3) { dgAlertAt = Date.now(); tg('sendMessage', { chat_id: SUPER_ADMIN, text: '🧾 Проверка чеков не работает: ' + why + '.' }).catch(() => {}); }
     return { status: 'unavailable', message: 'Проверка не прошла: ' + why + '. Попробуйте позже' };
   }
-  const RS = { fake: 'возможна подделка', mod: 'PDF пересохранён или изменён', size: 'размер не как у оригинала банка (похоже на печать через виртуальный принтер)' };
-  if (d.verdict === 'suspicious') return { status: 'bad', info: 'Datagrab: ' + (RS[d.reason] || 'подозрительный чек') };
-  if (d.verdict === 'unrecognized') return { status: 'warn', info: 'Datagrab не распознал чек. Сверьте поступление в банке' };
-  if (d.verdict === 'unknown') return { status: 'warn', info: 'Datagrab: данных недостаточно. Сверьте поступление в банке' };
-  const head = (d.bankName || d.bank) + ' · ';
-  if (d.status === 'reject') return { status: 'bad', info: head + 'операция отменена' };
-  if (d.sum && o.sum && Math.round(d.sum) !== Math.round(o.sum)) return { status: 'bad', info: head + 'сумма в чеке ' + fmtR(d.sum) + ' ₽, а в заявке ' + fmtR(o.sum) + ' ₽' };
-  if (d.status === 'processed') return { status: 'warn', info: head + 'операция ещё в обработке. Сверьте поступление в банке' };
-  return { status: 'ok', info: head + 'оригинал банка, подделки нет, сумма ' + fmtR(o.sum || d.sum || 0) + ' ₽' + (o.sum ? ' совпадает' : '') + (d.lastChecks ? ' · ранее проверяли: ' + d.lastChecks : '') };
+  const RS = { fake: 'признаки подделки', mod: 'PDF пересохранён или изменён (фотошоп / редактор)', size: 'размер не как у оригинала банка (печать через виртуальный принтер)' };
+  const LB = { fake: 'Подделка', mod: 'Чек изменён', size: 'Не оригинал банка' };
+  const bn = d.bankName || '', who = d.who ? ' · отправитель ' + d.who : '', sumT = d.sum ? 'сумма ' + fmtR(d.sum) + ' ₽' : '';
+  if (d.verdict === 'suspicious') return { status: 'bad', label: LB[d.reason] || 'Подделка', bank: bn, info: (bn ? bn + ' · ' : '') + (RS[d.reason] || 'подозрительный чек') };
+  if (d.verdict === 'unrecognized') return { status: 'warn', label: 'Не распознан', info: 'Datagrab не распознал этот документ как банковский чек. Сверьте поступление в банке' };
+  if (d.verdict === 'unknown') return { status: 'warn', label: 'Проверьте вручную', info: 'Datagrab не дал однозначного ответа. Сверьте поступление в банке' };
+  if (d.status === 'reject') return { status: 'bad', label: 'Операция отменена', bank: bn, info: bn + ' · в чеке операция отменена' };
+  // Сумму с заявкой НЕ сверяем (Гера: проверяем только сам чек — подделка или нет). Сумму из чека просто показываем.
+  if (d.status === 'processed') return { status: 'warn', label: 'В обработке', bank: bn, info: bn + ' · оригинал, но операция ещё в обработке. Сверьте поступление' + who };
+  return { status: 'ok', label: 'Проверен', bank: bn, who: d.who || '', info: bn + ' · оригинал банка, изменений нет' + (sumT ? ' · ' + sumT : '') + who + (d.lastChecks ? ' · ранее проверяли: ' + d.lastChecks : '') };
 }
 
 // ---------- Видеоинструкция после регистрации ----------
