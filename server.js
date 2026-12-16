@@ -327,7 +327,7 @@ const server = http.createServer(async (req, res) => {
     if (p === '/api/check' && req.method === 'POST') {
       const who = TOKEN ? checkInitData(req.headers['x-tg-init-data']) : null;
       if (REQUIRE_TG && !who) return send(res, 401, { error: 'telegram_only' });
-      // Своя проверка по файлу чека (checkpdf.js). Сумму и дату берём из заявки на сервере, а не от телефона.
+      // Проверка чека только через Datagrab (BankPdfBot). Сумму сверяем с заявкой на сервере, а не с телефона.
       let b = {}; try { b = JSON.parse(await readBody(req)); } catch (e) {}
       const key = String(b.key || '');
       const rec = /^[A-Za-z0-9_-]{1,80}$/.test(key) && docs.get('files/' + key), d = rec && rec.data && rec.data.d;
@@ -335,17 +335,9 @@ const server = http.createServer(async (req, res) => {
       if (!m) return send(res, 200, { status: 'unavailable', message: 'Файл чека ещё не загрузился, попробуйте через минуту' });
       const buf = m[2] ? Buffer.from(m[3], 'base64') : Buffer.from(decodeURIComponent(m[3]));
       const S = parseJ((docs.get('state/main') || {}).data) || {}, o = (S.orders || []).find(x => x && x.id === b.oid) || { sum: +b.sum || 0 };
-      let r; try { r = require('./checkpdf.js').checkFile(buf, m[1], o); } catch (e) { r = { status: 'warn', info: 'Проверка не удалась: ' + e.message }; }
-      // Повторный чек: тот же файл или тот же номер документа уже был в другой сделке
-      try {
-        const SEEN_F = path.join(DATA_DIR, '.check-seen.json'); let seen = {}; try { seen = JSON.parse(fs.readFileSync(SEEN_F, 'utf8')); } catch (e) {}
-        const h = 'h' + crypto.createHash('sha256').update(buf).digest('hex').slice(0, 24), dn = r.details && r.details.doc ? 'd' + r.details.doc : '';
-        const prev = [h, dn].filter(Boolean).map(k => seen[k]).find(x => x && x !== b.oid);
-        if (prev) r = { status: 'bad', info: 'Этот чек уже был в сделке #' + prev + (r.status === 'bad' ? '; ' + r.info.charAt(0).toLowerCase() + r.info.slice(1) : ''), details: r.details };
-        seen[h] = seen[h] || b.oid; if (dn) seen[dn] = seen[dn] || b.oid;
-        fs.writeFileSync(SEEN_F, JSON.stringify(seen));
-      } catch (e) {}
-      console.log(`Проверка чека #${b.oid || '?'} (${who && who.id ? 'id ' + who.id : 'без Telegram'}): ${r.status} · ${r.info} · ${JSON.stringify(r.details || {})}`);
+      let r; try { r = await viaDatagrab(buf, o); } catch (e) { r = { status: 'unavailable', message: 'Проверка не удалась, попробуйте ещё раз' }; console.error('Datagrab: ' + e.message); }
+      console.log(`Проверка чека #${b.oid || '?'} (${who && who.id ? 'id ' + who.id : 'без Telegram'}): ${r.status} · ${r.info || r.message || ''}`);
+      if (r.status === 'unavailable') return send(res, 200, { status: 'unavailable', message: r.message });
       return send(res, 200, { status: r.status, info: r.info });
     }
     if (p === '/api/dlsign') {
@@ -590,6 +582,38 @@ const restricted = u => !!(u && u.until && u.until > Date.now());
 const onlineM = u => !!(u && u.r === 'maker' && u.on && (u.expAt || 0) > Date.now());
 const readyFor = (u, o) => !!(u && onlineM(u) && u.ready && !restricted(u) && o.sum >= u.ready.min && o.sum <= u.ready.max);
 const fmt = n => Number(n || 0).toLocaleString('ru-RU');
+
+// ---------- Проверка чеков через Datagrab ----------
+const DG = require('./datagrab.js');
+const DG_CACHE_F = path.join(DATA_DIR, '.check-dg.json');
+let dgAlertAt = 0;
+const fmtR = n => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+async function viaDatagrab(buf, o) {
+  if (!buf.slice(0, 1024).toString('latin1').includes('%PDF')) return { status: 'unavailable', message: 'Datagrab проверяет только PDF из банка. Попросите покупателя прислать PDF' };
+  const h = crypto.createHash('sha256').update(buf).digest('hex');
+  let cache = {}; try { cache = JSON.parse(fs.readFileSync(DG_CACHE_F, 'utf8')); } catch (e) {}
+  let d = cache[h];
+  if (!d) {
+    d = await DG.check(buf);
+    if (d.verdict === 'not_configured') return { status: 'unavailable', message: 'Проверка чеков заработает после добавления ключа Datagrab' };
+    console.log(`Datagrab: ${d.verdict}${d.reason ? ' (' + d.reason + ')' : ''} · банк ${d.bank || '-'} · HTTP ${d.http || '-'} · ${d.ms || 0} мс${d.checksLeft != null ? ' · осталось проверок ' + d.checksLeft : ''}`);
+    if (d.verdict !== 'error') { cache[h] = d; const ks = Object.keys(cache); if (ks.length > 3000) delete cache[ks[0]]; try { fs.writeFileSync(DG_CACHE_F, JSON.stringify(cache)); } catch (e) {} } // за тот же файл второй раз не платим
+  }
+  if (d.verdict === 'error') {
+    const why = { unpaid: 'закончилась оплата сервиса Datagrab', forbidden: 'ключ Datagrab не принят', timeout: 'сервис Datagrab не ответил', error: 'ошибка сервиса Datagrab' }[d.reason] || 'сервис Datagrab недоступен';
+    if ((d.reason === 'unpaid' || d.reason === 'forbidden') && SUPER_ADMIN && Date.now() - dgAlertAt > 6 * 3600e3) { dgAlertAt = Date.now(); tg('sendMessage', { chat_id: SUPER_ADMIN, text: '🧾 Проверка чеков не работает: ' + why + '.' }).catch(() => {}); }
+    return { status: 'unavailable', message: 'Проверка не прошла: ' + why + '. Попробуйте позже' };
+  }
+  const RS = { fake: 'возможна подделка', mod: 'PDF пересохранён или изменён', size: 'размер не как у оригинала банка (похоже на печать через виртуальный принтер)' };
+  if (d.verdict === 'suspicious') return { status: 'bad', info: 'Datagrab: ' + (RS[d.reason] || 'подозрительный чек') };
+  if (d.verdict === 'unrecognized') return { status: 'warn', info: 'Datagrab не распознал чек. Сверьте поступление в банке' };
+  if (d.verdict === 'unknown') return { status: 'warn', info: 'Datagrab: данных недостаточно. Сверьте поступление в банке' };
+  const head = (d.bankName || d.bank) + ' · ';
+  if (d.status === 'reject') return { status: 'bad', info: head + 'операция отменена' };
+  if (d.sum && o.sum && Math.round(d.sum) !== Math.round(o.sum)) return { status: 'bad', info: head + 'сумма в чеке ' + fmtR(d.sum) + ' ₽, а в заявке ' + fmtR(o.sum) + ' ₽' };
+  if (d.status === 'processed') return { status: 'warn', info: head + 'операция ещё в обработке. Сверьте поступление в банке' };
+  return { status: 'ok', info: head + 'оригинал банка, подделки нет, сумма ' + fmtR(o.sum) + ' ₽ совпадает' + (d.lastChecks ? ' · ранее проверяли: ' + d.lastChecks : '') };
+}
 
 // ---------- Видеоинструкция после регистрации ----------
 // Когда у человека появляется подтверждённая роль (покупатель / мерчант) и известен его Telegram,
