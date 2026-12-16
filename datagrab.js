@@ -32,6 +32,7 @@ async function bankList() {
   return banks;
 }
 
+const str = v => (typeof v === 'string' || typeof v === 'number') ? String(v).replace(/\s+/g, ' ').trim().slice(0, 80) : '';
 // Имя отправителя из извлечённых полей чека (как в панели проверки: «Михаил Евгеньевич М.»)
 function pickName(cd) {
   for (const k of Object.keys(cd)) {
@@ -62,7 +63,7 @@ async function check(pdf) {
     status: typeof data.status === 'string' ? data.status : '', lastChecks: +data.last_checks || 0,
     checksLeft: data.checks_remaining, paidUntil: data.paid_until, doc: typeof cd.document === 'string' ? cd.document : (typeof cd.doc_id === 'string' ? cd.doc_id : ''),
     http, ms: Date.now() - t0,
-    who: pickName(cd), cdKeys: Object.keys(cd).slice(0, 30).join(','),
+    who: str(cd.sender_name) || pickName(cd), acc: str(cd.sender_acc), rname: str(cd.receiver_name), rbank: str(cd.receiver_bank), time: str(cd.payment_time), cdKeys: Object.keys(cd).slice(0, 30).join(','),
   };
   if (['forbidden', 'unpaid', 'error'].includes(code)) return { ...out, verdict: 'error', reason: code };
   if (['fake', 'mod', 'size'].includes(code) || fake || mod) return { ...out, verdict: 'suspicious', reason: code === 'size' ? 'size' : (fake || code === 'fake') ? 'fake' : 'mod' };
