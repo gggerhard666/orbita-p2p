@@ -30,6 +30,23 @@
     })();
   }
   window.ORBIT_RELOAD = reloadSoft;
+  // Самолечение на телефоне: ошибки уходят Смотрителю; при серии ошибок или потере синхронизации — мягкая перезагрузка.
+  var PV = window.ORBIT_PAGE_VER || '', errT = [], heal = function (why) {
+    var last = +(sessionStorage.getItem('orbitHeal') || 0); if (Date.now() - last < 180000) return; // не чаще раза в 3 минуты
+    // перезагружаемся, только если сервер жив: иначе вместо приложения откроется страница ошибки
+    fetch('/health', { cache: 'no-store' }).then(function (r) { if (!r.ok) return; sessionStorage.setItem('orbitHeal', String(Date.now())); report('err', { m: 'самоперезагрузка: ' + why }); setTimeout(function () { reloadSoft(true); }, 300); }).catch(function () {});
+  };
+  function report(kind, b) { try { b = b || {}; b.v = PV; b.c = CID; fetch(kind === 'ok' ? '/api/cok' : '/api/cerr', { method: 'POST', headers: hdr(), body: JSON.stringify(b), keepalive: true }).catch(function () {}); } catch (e) {} }
+  window.addEventListener('error', function (e) {
+    var m = (e && e.message) || ''; if (!m || /^Script error|ResizeObserver/i.test(m)) return;
+    if (e.filename && e.filename.indexOf(location.origin) !== 0) return; // чужие скрипты (Telegram и т.п.) не считаем
+    report('err', { m: m, l: e.lineno });
+    errT.push(Date.now()); errT = errT.filter(function (t) { return Date.now() - t < 15000; }); if (errT.length >= 4) heal('много ошибок подряд');
+  });
+  window.addEventListener('unhandledrejection', function (e) { var r = e && e.reason, m = (r && r.message) || String(r || ''); if (/conflict|http \d|Failed to fetch|NetworkError|Load failed|aborted/i.test(m)) return; report('err', { m: 'promise: ' + m }); });
+  (function boot() { var t0 = Date.now(); (function w() { var ok = false; try { ok = typeof dbReady !== 'undefined' && !!dbReady; } catch (e) {} if (ok) return report('ok'); if (Date.now() - t0 > 25000) { report('err', { m: 'приложение не загрузилось за 25 с', boot: 1 }); return heal('не загрузилось'); } setTimeout(w, 1000); })(); })();
+  var syncOk = Date.now();
+  setInterval(function () { if (!document.hidden && navigator.onLine !== false && Date.now() - syncOk > 60000) heal('нет синхронизации 60 с'); }, 10000);
   function api(path, opt) {
     return fetch('/api/doc?path=' + encodeURIComponent(path) + (opt && opt.since ? '&since=' + opt.since : ''),
       { method: (opt && opt.method) || 'GET', headers: hdr(), body: opt && opt.body, cache: 'no-store' })
@@ -62,6 +79,7 @@
           if (stop) return;
           if (force[path]) { force[path] = 0; ts = 0; }
           api(path, { since: ts }).then(function (j) {
+            syncOk = Date.now();
             if (j.exists && j.changed !== false) { ts = j.ts; try { cb(snap(j)); } catch (e) {} }
           }).catch(function () {}).then(function () { if (!stop) timer = setTimeout(tick, document.hidden ? 5000 : 1500); });
         }

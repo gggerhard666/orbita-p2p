@@ -191,11 +191,19 @@ function serveDl(res, key, q) {
     'Content-Disposition': `attachment; filename="${name.replace(/[^\x20-\x7e]/g, '_')}"; filename*=UTF-8''${encodeURIComponent(name)}` });
   res.end(buf);
 }
-const APP_VER = (() => { try { const c = require('crypto').createHash('sha1'); ['public/index.html', 'public/shim.js', 'public/roles.js', 'public/merge.js'].forEach(f => c.update(fs.readFileSync(path.join(__dirname, f)))); return c.digest('hex').slice(0, 12); } catch (e) { return String(Date.now()); } })();
+const APP_FILES = ['index.html', 'shim.js', 'roles.js', 'merge.js'];
+const APP_VER = (() => { try { const c = require('crypto').createHash('sha1'); APP_FILES.forEach(f => c.update(fs.readFileSync(path.join(PUBLIC, f)))); return c.digest('hex').slice(0, 12); } catch (e) { return String(Date.now()); } })();
+// Откат мини-аппы: если в новой версии у людей сыпятся ошибки, Смотритель включает последнюю рабочую (ROLL).
+const GOOD_DIR = path.join(DATA_DIR, 'good');
+var ROLL = null; // { ver, dir, bad }
+try { const r = JSON.parse(fs.readFileSync(path.join(GOOD_DIR, 'rollback.json'), 'utf8')); if (r && r.bad === APP_VER && fs.existsSync(path.join(GOOD_DIR, r.to, 'index.html'))) { ROLL = { ver: r.to, dir: path.join(GOOD_DIR, r.to), bad: r.bad }; console.log('Мини-аппа: действует откат на рабочую версию ' + r.to); } } catch (e) {}
+const appVer = () => (ROLL ? ROLL.ver : APP_VER);
+const appFile = f => fs.readFileSync(path.join(ROLL ? ROLL.dir : PUBLIC, f));
+function setRoll(r) { ROLL = r; indexCache = null; try { if (r) fs.writeFileSync(path.join(GOOD_DIR, 'rollback.json'), JSON.stringify({ bad: r.bad, to: r.ver, at: Date.now() })); else fs.unlinkSync(path.join(GOOD_DIR, 'rollback.json')); } catch (e) {} }
 function indexHtml() {
   if (indexCache) return indexCache;
-  const raw = fs.readFileSync(path.join(PUBLIC, 'index.html'), 'utf8');
-  const inject = TG_SCRIPT + '<script src="/merge.js"></script><script src="/shim.js"></script>';
+  const raw = appFile('index.html').toString('utf8');
+  const inject = TG_SCRIPT + `<script>window.ORBIT_PAGE_VER=${JSON.stringify(appVer())}</script><script src="/merge.js"></script><script src="/shim.js"></script>`;
   let html = /<head>/i.test(raw) ? raw.replace(/<head>/i, m => m + inject) : inject + raw;
   // roles.js должен идти после скриптов прототипа: вставляем перед последним </body>
   const tail = '<script src="/roles.js"></script>';
@@ -269,7 +277,13 @@ const server = http.createServer(async (req, res) => {
 
     if (p === '/health') return send(res, 200, { ok: true });
     if (p === '/' || p === '/index.html') return send(res, 200, indexHtml(), 'text/html; charset=utf-8');
-    if (p === '/shim.js' || p === '/roles.js' || p === '/merge.js') return send(res, 200, fs.readFileSync(path.join(PUBLIC, p.slice(1))), 'application/javascript; charset=utf-8');
+    if (p === '/shim.js' || p === '/roles.js' || p === '/merge.js') return send(res, 200, appFile(p.slice(1)), 'application/javascript; charset=utf-8');
+    // Телефоны сообщают Смотрителю: приложение загрузилось (cok) или в нём ошибка (cerr)
+    if ((p === '/api/cok' || p === '/api/cerr') && req.method === 'POST') {
+      let b = {}; try { b = JSON.parse(await readBody(req)); } catch (e) {}
+      if (WD) WD.client(p === '/api/cok' ? 'ok' : 'err', b || {}, req.headers['x-tg-init-data'] ? 'tg' : 'web');
+      return send(res, 200, { ok: true });
+    }
     if (p === '/api/me') {
       // Кто открыл приложение: проверенный Telegram-пользователь и признак главного админа.
       const u = TOKEN ? checkInitData(req.headers['x-tg-init-data']) : null;
@@ -329,7 +343,7 @@ const server = http.createServer(async (req, res) => {
       if (req.method === 'GET') {
         const rec = docs.get(docPath);
         const since = Number(url.searchParams.get('since') || 0);
-        const lh = { 'X-Leader': lead ? '1' : '0', 'X-App-Ver': APP_VER };
+        const lh = { 'X-Leader': lead ? '1' : '0', 'X-App-Ver': appVer() };
         if (rec && since && rec.ts <= since) return send(res, 200, { exists: true, changed: false, ts: rec.ts }, undefined, lh);
         return send(res, 200, rec ? { exists: true, changed: true, data: rec.data, ts: rec.ts } : { exists: false }, undefined, lh);
       }
@@ -376,14 +390,30 @@ const server = http.createServer(async (req, res) => {
 server.listen(PORT, () => console.log(`Орбита P2P запущена на порту ${PORT}. Адрес мини-аппа: ${WEBAPP_URL}`));
 
 // ---------- Telegram-бот (long polling, без вебхука) ----------
+// Самолечение связи с Telegram: таймауты, повтор при сбое сети или ошибке 5xx, ожидание при лимите 429.
+const sleep = ms => new Promise(r => setTimeout(r, ms));
 async function tg(method, payload) {
-  const r = await fetch(`https://api.telegram.org/bot${TOKEN}/${method}`, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload || {}),
-  });
-  const j = await r.json().catch(() => ({}));
-  if (!j.ok) throw Object.assign(new Error(`${method}: ${j.description || r.status}`), { code: j.error_code });
-  return j.result;
+  const poll = method === 'getUpdates', tries = poll ? 1 : 3;
+  for (let i = 0, extra = 0; ; i++) {
+    const ac = new AbortController(), tmo = setTimeout(() => ac.abort(), poll ? 45000 : 20000);
+    let r, j;
+    try {
+      r = await fetch(`https://api.telegram.org/bot${TOKEN}/${method}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload || {}), signal: ac.signal });
+      j = await r.json().catch(() => ({}));
+    } catch (e) {
+      clearTimeout(tmo);
+      if (i + 1 < tries) { await sleep(1500 * (i + 1)); continue; }
+      throw Object.assign(new Error(`${method}: нет связи с Telegram (${e.name === 'AbortError' ? 'таймаут' : e.message})`), { net: true });
+    }
+    clearTimeout(tmo);
+    if (j && j.ok) { if (poll) tgPollOk = Date.now(); return j.result; }
+    const ra = j && j.parameters && j.parameters.retry_after;
+    if (j && j.error_code === 429 && ra && extra < 3) { extra++; i--; console.log(`Telegram просит подождать ${ra} с (${method})`); await sleep(Math.min(ra, 60) * 1000); continue; }
+    if (j && j.error_code >= 500 && i + 1 < tries) { await sleep(2000 * (i + 1)); continue; }
+    throw Object.assign(new Error(`${method}: ${(j && j.description) || (r && r.status)}`), { code: j && j.error_code });
+  }
 }
+var tgPollOk = Date.now();
 
 // Аватарка бота: анимированная комета (public/avatar.mp4), ставится один раз на каждую новую версию файла.
 async function setAvatar() {
@@ -434,6 +464,7 @@ async function startBot() {
         if (!m || !m.text) continue;
         console.log(`Сообщение боту от id ${m.from.id} @${m.from.username || '-'}: ${m.text.slice(0, 20)}`);
         if (/^\/start\b/.test(m.text)) await onStart(m).catch(e => console.error('start:', e.message));
+        else if (/^\/new_version\b/.test(m.text) && SUPER_ADMIN && String(m.from.id) === SUPER_ADMIN) { const was = ROLL; setRoll(null); await tg('sendMessage', { chat_id: m.chat.id, text: was ? '✅ Откат отменён: всем снова показывается новая версия мини-аппы.' : 'Отката нет: все и так на новой версии.' }).catch(() => {}); }
         else if (/^\/status\b/.test(m.text) && SUPER_ADMIN && String(m.from.id) === SUPER_ADMIN && WD) { WD.check(); await tg('sendMessage', { chat_id: m.chat.id, text: WD.status() }).catch(() => {}); }
         else if (/^\/id\b/.test(m.text)) await tg('sendMessage', { chat_id: m.chat.id, text: `Ваш Telegram ID: ${m.from.id}` }).catch(() => {});
       }
@@ -458,6 +489,11 @@ WD = require('./watchdog.js')({
   tg, TOKEN, SUPER_ADMIN, WEBAPP_URL, DATA_DIR,
   getState: () => parseJ((docs.get('state/main') || {}).data),
   clientsAlive: () => [...seen.values()].some(v => Date.now() - v.t < 60000),
+  rawState: () => (docs.get('state/main') || {}).data,
+  writeState: (data, why) => { const ts = putDoc('state/main', data); remember(ts, data); console.log('Смотритель записал данные: ' + why); return ts; },
+  findOrder: (id, ok) => { for (const j of [...versions.values()].reverse()) { try { const o = (JSON.parse(j).orders || []).find(x => x && x.id === id && ok(x)); if (o) return o; } catch (e) {} } return null; },
+  pollAge: () => Date.now() - tgPollOk,
+  app: { APP_VER, APP_FILES, PUBLIC, GOOD_DIR, appVer, getRoll: () => ROLL, setRoll },
 });
 
 // ---------- Пуш-уведомления в Telegram ----------
