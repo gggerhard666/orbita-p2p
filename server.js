@@ -327,8 +327,26 @@ const server = http.createServer(async (req, res) => {
     if (p === '/api/check' && req.method === 'POST') {
       const who = TOKEN ? checkInitData(req.headers['x-tg-init-data']) : null;
       if (REQUIRE_TG && !who) return send(res, 401, { error: 'telegram_only' });
-      // Здесь будет запрос к сервису проверки чеков (ключ — в переменной CHECK_API_KEY на Railway).
-      return send(res, 200, { status: 'unavailable', message: 'Проверка чеков заработает после подключения API' });
+      // Своя проверка по файлу чека (checkpdf.js). Сумму и дату берём из заявки на сервере, а не от телефона.
+      let b = {}; try { b = JSON.parse(await readBody(req)); } catch (e) {}
+      const key = String(b.key || '');
+      const rec = /^[A-Za-z0-9_-]{1,80}$/.test(key) && docs.get('files/' + key), d = rec && rec.data && rec.data.d;
+      const m = typeof d === 'string' && d.match(/^data:([^;,]*)(;base64)?,(.*)$/s);
+      if (!m) return send(res, 200, { status: 'unavailable', message: 'Файл чека ещё не загрузился, попробуйте через минуту' });
+      const buf = m[2] ? Buffer.from(m[3], 'base64') : Buffer.from(decodeURIComponent(m[3]));
+      const S = parseJ((docs.get('state/main') || {}).data) || {}, o = (S.orders || []).find(x => x && x.id === b.oid) || { sum: +b.sum || 0 };
+      let r; try { r = require('./checkpdf.js').checkFile(buf, m[1], o); } catch (e) { r = { status: 'warn', info: 'Проверка не удалась: ' + e.message }; }
+      // Повторный чек: тот же файл или тот же номер документа уже был в другой сделке
+      try {
+        const SEEN_F = path.join(DATA_DIR, '.check-seen.json'); let seen = {}; try { seen = JSON.parse(fs.readFileSync(SEEN_F, 'utf8')); } catch (e) {}
+        const h = 'h' + crypto.createHash('sha256').update(buf).digest('hex').slice(0, 24), dn = r.details && r.details.doc ? 'd' + r.details.doc : '';
+        const prev = [h, dn].filter(Boolean).map(k => seen[k]).find(x => x && x !== b.oid);
+        if (prev) r = { status: 'bad', info: 'Этот чек уже был в сделке #' + prev + (r.status === 'bad' ? '; ' + r.info.charAt(0).toLowerCase() + r.info.slice(1) : ''), details: r.details };
+        seen[h] = seen[h] || b.oid; if (dn) seen[dn] = seen[dn] || b.oid;
+        fs.writeFileSync(SEEN_F, JSON.stringify(seen));
+      } catch (e) {}
+      console.log(`Проверка чека #${b.oid || '?'} (${who && who.id ? 'id ' + who.id : 'без Telegram'}): ${r.status} · ${r.info} · ${JSON.stringify(r.details || {})}`);
+      return send(res, 200, { status: r.status, info: r.info });
     }
     if (p === '/api/dlsign') {
       const who = TOKEN ? checkInitData(req.headers['x-tg-init-data']) : null;
