@@ -21,7 +21,7 @@ module.exports = function startWatchdog(ctx) {
   const started = Date.now();
   const ev = [];                 // { t, kind, text }
   const sentAt = new Map();      // ключ тревоги -> время
-  const day = { alerts: 0, errors: 0, pushFail: 0, conflicts: 0, guard: 0 };
+  const day = { alerts: 0, errors: 0, pushFail: 0, conflicts: 0, guard: 0, net: 0 };
   const CRASH = path.join(DATA_DIR, '.running');
   const LOG = path.join(DATA_DIR, '.watchdog.json');
 
@@ -35,6 +35,7 @@ module.exports = function startWatchdog(ctx) {
     ev.push({ t: Date.now(), kind, text: String(text || '').slice(0, 200) });
     if (ev.length > 2000) ev.splice(0, 1000);
     if (kind === 'error') day.errors++;
+    if (kind === 'net') day.net++;
     if (kind === 'pushFail') day.pushFail++;
     if (kind === 'conflict') day.conflicts++;
     if (kind === 'guard') day.guard++;
@@ -45,7 +46,7 @@ module.exports = function startWatchdog(ctx) {
     const last = sentAt.get(key);
     if (last && Date.now() - last < repeatMin * MIN) return;
     sentAt.set(key, Date.now());
-    day.alerts++;
+    if (level !== 'report') day.alerts++;
     console.log(`🛰 Смотритель: ${text.replace(/\n/g, ' · ')}`);
     try { fs.writeFileSync(LOG, JSON.stringify({ last: { t: Date.now(), key, text }, day })); } catch (e) {}
     if (!TOKEN || !SUPER_ADMIN) return;
@@ -69,6 +70,7 @@ module.exports = function startWatchdog(ctx) {
   console.error = (...a) => {
     const s = a.map(x => (x && x.message) || String(x)).join(' ');
     if (/Пуш НЕ отправлен/.test(s)) { if (!/не нажал \/start|заблокировал/.test(s)) note('pushFail', s); }
+    else if (/^getUpdates:/.test(s)) note('net', s); // кратковременный сбой связи с Telegram, бот сам переподключается
     else if (!/Смотритель/.test(s)) note('error', s);
     origErr(...a);
   };
@@ -130,7 +132,7 @@ module.exports = function startWatchdog(ctx) {
     const work = orders.filter(o => o.st === 'work').length, feed = orders.filter(o => o.st === 'feed').length;
     const U = Array.isArray(S.U) ? S.U : [];
     const up = mins(Date.now() - started);
-    return `${title}\nЗа сутки: завершено ${done.length} (${fmt(done.reduce((s, o) => s + (+o.sum || 0), 0))} ₽), отменено ${cnl.length}.\nСейчас: в работе ${work}, в ожидании ${feed}.\nЛюди: мерчантов ${U.filter(u => u.r === 'maker').length}, покупателей ${U.filter(u => u.r === 'sap').length}.\nТревог за сутки: ${day.alerts}. Ошибок сервера: ${day.errors}, неотправленных пушей: ${day.pushFail}.\nСервер работает без перезапуска ${up >= 120 ? Math.floor(up / 60) + ' ч' : up + ' мин'}.`;
+    return `${title}\nЗа сутки: завершено ${done.length} (${fmt(done.reduce((s, o) => s + (+o.sum || 0), 0))} ₽), отменено ${cnl.length}.\nСейчас: в работе ${work}, в ожидании ${feed}.\nЛюди: мерчантов ${U.filter(u => u.r === 'maker').length}, покупателей ${U.filter(u => u.r === 'sap').length}.\nТревог за сутки: ${day.alerts}. Ошибок сервера: ${day.errors}, сбоев связи с Telegram (бот переподключается сам): ${day.net}, неотправленных пушей: ${day.pushFail}.\nСервер работает без перезапуска ${up >= 120 ? Math.floor(up / 60) + ' ч' : up + ' мин'}.`;
   }
   // ---------- суточный отчёт: каждый день в 08:00 МСК за прошедшие 24 часа ----------
   const f2 = n => Number(n || 0).toLocaleString('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -226,10 +228,13 @@ module.exports = function startWatchdog(ctx) {
   return {
     note,
     pollError: () => pollErr.push(Date.now()),
+    lastErrors: () => ev.filter(e => e.kind === 'error' || e.kind === 'net').slice(-5),
     status: () => {
       const m = new Date(Date.now() + 3 * 3600000);
       let from = Date.UTC(m.getUTCFullYear(), m.getUTCMonth(), m.getUTCDate(), 8) - 3 * 3600000; if (from > Date.now()) from -= 24 * 3600000;
-      return summary('🛰 Смотритель: состояние сейчас') + '\n\n' + report(from, Date.now()).replace(/^📊 Отчёт за сутки .*?МСК/, '📊 С 08:00 МСК до сейчас');
+      const hm = t => new Date(t + 3 * 3600000).toISOString().slice(11, 16);
+      const errs = ev.filter(e => e.kind === 'error').slice(-5).map(e => `• ${hm(e.t)} МСК: ${e.text.slice(0, 140)}`).join('\n');
+      return summary('🛰 Смотритель: состояние сейчас') + (errs ? '\n\nПоследние ошибки сервера:\n' + errs : '') + '\n\n' + report(from, Date.now()).replace(/^📊 Отчёт за сутки .*?МСК/, '📊 С 08:00 МСК до сейчас');
     },
     check, alert, report, reportFile,
   };
