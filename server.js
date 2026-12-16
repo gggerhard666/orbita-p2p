@@ -483,6 +483,7 @@ async function startBot() {
       for (const u of updates) {
         offset = u.update_id + 1;
         const m = u.message;
+        if (m && m.document && SUPER_ADMIN && String(m.from.id) === SUPER_ADMIN && /\.pdf$/i.test(m.document.file_name || '')) { await onPdfCheck(m).catch(e => tg('sendMessage', { chat_id: m.chat.id, text: '⚠️ Чек не проверен: ' + e.message }).catch(() => {})); continue; }
         if (m && m.document && SUPER_ADMIN && String(m.from.id) === SUPER_ADMIN) { await onArchive(m).catch(e => tg('sendMessage', { chat_id: m.chat.id, text: '⚠️ Архив не принят: ' + e.message }).catch(() => {})); continue; }
         if (!m || !m.text) continue;
         console.log(`Сообщение боту от id ${m.from.id} @${m.from.username || '-'}: ${m.text.slice(0, 20)}`);
@@ -531,6 +532,19 @@ async function onArchive(m) {
   await tg('sendMessage', { chat_id: chat, text: `✅ Архив принят (${files.length - 1} файлов). Перезапускаю сервер и разворачиваю данные, это займёт около минуты.` });
   try { fs.writeFileSync(path.join(DATA_DIR, '.planned-restart'), 'восстановил данные из присланного архива'); } catch (e) {}
   setTimeout(() => process.exit(1), 1500);
+}
+
+// Главный админ прислал боту PDF-чек: проверяем через Datagrab и отвечаем (сумма из подписи, если есть)
+async function onPdfCheck(m) {
+  const doc = m.document, chat = m.chat.id;
+  if (doc.file_size > 20 * 1048576) return tg('sendMessage', { chat_id: chat, text: '⚠️ Файл больше 20 МБ, бот не может его скачать.' });
+  const f = await tg('getFile', { file_id: doc.file_id });
+  const r = await fetch(`https://api.telegram.org/file/bot${TOKEN}/${f.file_path}`); const buf = Buffer.from(await r.arrayBuffer());
+  const sum = +String(m.caption || '').replace(/[^0-9.,]/g, '').replace(',', '.') || 0;
+  const res = await viaDatagrab(buf, { sum });
+  const ic = { ok: '✅', bad: '⛔', warn: '⚠️', unavailable: '🧾' }[res.status] || '🧾';
+  console.log(`Проверка чека из чата бота: ${res.status}`);
+  await tg('sendMessage', { chat_id: chat, text: `${ic} Проверка чека (Datagrab): ${res.info || res.message}` + (sum ? '' : '\n(Чтобы сверить сумму, пришлите PDF с подписью, например: 5000)') });
 }
 
 async function onStart(m) {
@@ -612,7 +626,7 @@ async function viaDatagrab(buf, o) {
   if (d.status === 'reject') return { status: 'bad', info: head + 'операция отменена' };
   if (d.sum && o.sum && Math.round(d.sum) !== Math.round(o.sum)) return { status: 'bad', info: head + 'сумма в чеке ' + fmtR(d.sum) + ' ₽, а в заявке ' + fmtR(o.sum) + ' ₽' };
   if (d.status === 'processed') return { status: 'warn', info: head + 'операция ещё в обработке. Сверьте поступление в банке' };
-  return { status: 'ok', info: head + 'оригинал банка, подделки нет, сумма ' + fmtR(o.sum) + ' ₽ совпадает' + (d.lastChecks ? ' · ранее проверяли: ' + d.lastChecks : '') };
+  return { status: 'ok', info: head + 'оригинал банка, подделки нет, сумма ' + fmtR(o.sum || d.sum || 0) + ' ₽' + (o.sum ? ' совпадает' : '') + (d.lastChecks ? ' · ранее проверяли: ' + d.lastChecks : '') };
 }
 
 // ---------- Видеоинструкция после регистрации ----------
