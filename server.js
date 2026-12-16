@@ -614,7 +614,7 @@ async function viaDatagrab(buf, o) {
     if (d.verdict !== 'error') { cache[h] = d; const ks = Object.keys(cache); if (ks.length > 3000) delete cache[ks[0]]; try { fs.writeFileSync(DG_CACHE_F, JSON.stringify(cache)); } catch (e) {} } // за тот же файл второй раз не платим
   }
   if (d.verdict === 'error') {
-    const why = { unpaid: 'закончилась оплата сервиса Datagrab', forbidden: 'ключ Datagrab не принят', timeout: 'сервис Datagrab не ответил', error: 'ошибка сервиса Datagrab' }[d.reason] || 'сервис Datagrab недоступен';
+    const why = { unpaid: 'закончилась оплата сервиса Datagrab', forbidden: 'ключ Datagrab не принят', timeout: 'сервис Datagrab не ответил', error: 'Datagrab не смог обработать этот PDF (похоже, это не банковский чек)' }[d.reason] || 'сервис Datagrab недоступен';
     if ((d.reason === 'unpaid' || d.reason === 'forbidden') && SUPER_ADMIN && Date.now() - dgAlertAt > 6 * 3600e3) { dgAlertAt = Date.now(); tg('sendMessage', { chat_id: SUPER_ADMIN, text: '🧾 Проверка чеков не работает: ' + why + '.' }).catch(() => {}); }
     return { status: 'unavailable', message: 'Проверка не прошла: ' + why + '. Попробуйте позже' };
   }
