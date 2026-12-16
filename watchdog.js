@@ -222,7 +222,7 @@ module.exports = function startWatchdog(ctx) {
     sendX(from, to, `Отчёт_Орбита_${fname(from)}.xlsx`, '📎 Отчёт за сутки в Excel').then(() => {
       if (!weekly) return;
       const wf = to - 7 * 24 * 3600000;
-      setTimeout(() => { alert('weekly|' + key, 'report', report(wf, to), 24 * 60); setTimeout(() => sendX(wf, to, `Недельный_отчёт_Орбита_${fname(wf)}-${fname(to - 1)}.xlsx`, '📎 Недельный отчёт в Excel'), 1500); }, 1500);
+      setTimeout(() => { alert('weekly|' + key, 'report', report(wf, to), 24 * 60); setTimeout(() => sendX(wf, to, `Недельный_отчёт_Орбита_${fname(wf)}-${fname(to - 1)}.xlsx`, '📎 Недельный отчёт в Excel').then(() => ctx.sendArchive && ctx.sendArchive('еженедельно').catch(e => origErr('Смотритель: архив не отправлен: ' + e.message))), 1500); }, 1500);
     });
     for (const k of Object.keys(day)) day[k] = 0;
   }

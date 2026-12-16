@@ -26,6 +26,12 @@ const PATH_RE = /^[a-z]+\/[A-Za-z0-9_-]{1,80}$/;
 const fileOf = p => path.join(DATA_DIR, encodeURIComponent(p) + '.json');
 try {
   fs.mkdirSync(DATA_DIR, { recursive: true });
+  // Переезд: если в папке данных лежит import.zip (архив из команды /backup), разворачиваем его до загрузки
+  const IMP = fs.readdirSync(DATA_DIR).find(f => /^import\.zip$/i.test(f));
+  if (IMP) {
+    try { const r = require('./backup.js').restoreArchive(fs.readFileSync(path.join(DATA_DIR, IMP)), DATA_DIR); fs.renameSync(path.join(DATA_DIR, IMP), path.join(DATA_DIR, 'import-done-' + Date.now() + '.zip')); fs.writeFileSync(path.join(DATA_DIR, '.restored'), String(r.files)); console.log(`Данные восстановлены из архива: файлов ${r.files}, прежние данные отложены в ${path.basename(r.keep)}`); }
+    catch (e) { console.error('Архив не развернулся:', e.message); try { fs.renameSync(path.join(DATA_DIR, IMP), path.join(DATA_DIR, 'import-failed-' + Date.now() + '.zip')); } catch (x) {} }
+  }
   for (const f of fs.readdirSync(DATA_DIR)) {
     if (!f.endsWith('.json')) continue;
     try {
@@ -446,7 +452,7 @@ async function startBot() {
     console.log(`Бот запущен: @${me.username}`);
     await tg('deleteWebhook', { drop_pending_updates: false });
     await tg('setMyCommands', { commands: [{ command: 'start', description: 'Открыть Орбиту P2P' }] });
-    if (SUPER_ADMIN) await tg('setMyCommands', { commands: [{ command: 'start', description: 'Открыть Орбиту P2P' }, { command: 'status', description: 'Смотритель: состояние бота' }], scope: { type: 'chat', chat_id: Number(SUPER_ADMIN) } }).catch(e => console.error('Команды админа:', e.message));
+    if (SUPER_ADMIN) await tg('setMyCommands', { commands: [{ command: 'start', description: 'Открыть Орбиту P2P' }, { command: 'status', description: 'Смотритель: состояние бота' }, { command: 'backup', description: 'Архив всех данных (для переезда)' }], scope: { type: 'chat', chat_id: Number(SUPER_ADMIN) } }).catch(e => console.error('Команды админа:', e.message));
     if (WEBAPP_URL.startsWith('https://')) {
       await tg('setChatMenuButton', { menu_button: { type: 'web_app', text: 'Орбита P2P', web_app: { url: WEBAPP_URL } } });
       console.log('Кнопка меню бота привязана к', WEBAPP_URL);
@@ -461,9 +467,11 @@ async function startBot() {
       for (const u of updates) {
         offset = u.update_id + 1;
         const m = u.message;
+        if (m && m.document && SUPER_ADMIN && String(m.from.id) === SUPER_ADMIN) { await onArchive(m).catch(e => tg('sendMessage', { chat_id: m.chat.id, text: '⚠️ Архив не принят: ' + e.message }).catch(() => {})); continue; }
         if (!m || !m.text) continue;
         console.log(`Сообщение боту от id ${m.from.id} @${m.from.username || '-'}: ${m.text.slice(0, 20)}`);
         if (/^\/start\b/.test(m.text)) await onStart(m).catch(e => console.error('start:', e.message));
+        else if (/^\/backup\b/.test(m.text) && SUPER_ADMIN && String(m.from.id) === SUPER_ADMIN) await sendArchive('по команде').catch(e => tg('sendMessage', { chat_id: m.chat.id, text: '⚠️ Архив не отправлен: ' + e.message }).catch(() => {}));
         else if (/^\/new_version\b/.test(m.text) && SUPER_ADMIN && String(m.from.id) === SUPER_ADMIN) { const was = ROLL; setRoll(null); await tg('sendMessage', { chat_id: m.chat.id, text: was ? '✅ Откат отменён: всем снова показывается новая версия мини-аппы.' : 'Отката нет: все и так на новой версии.' }).catch(() => {}); }
         else if (/^\/status\b/.test(m.text) && SUPER_ADMIN && String(m.from.id) === SUPER_ADMIN && WD) { WD.check(); await tg('sendMessage', { chat_id: m.chat.id, text: WD.status() }).catch(() => {}); }
         else if (/^\/id\b/.test(m.text)) await tg('sendMessage', { chat_id: m.chat.id, text: `Ваш Telegram ID: ${m.from.id}` }).catch(() => {});
@@ -473,6 +481,40 @@ async function startBot() {
       await new Promise(r => setTimeout(r, e.code === 409 ? 10000 : 3000));
     }
   }
+}
+
+// ---------- Архив данных для переезда ----------
+async function sendArchive(why) {
+  if (!TOKEN || !SUPER_ADMIN) return;
+  const buf = require('./backup.js').makeArchive(DATA_DIR);
+  const d = new Date(Date.now() + 3 * 3600000).toISOString().slice(0, 16).replace('T', '_').replace(':', '-');
+  const name = `Орбита_данные_${d}.zip`, mb = (buf.length / 1048576).toFixed(1);
+  if (buf.length > 49 * 1048576) { await tg('sendMessage', { chat_id: SUPER_ADMIN, text: `⚠️ Архив данных ${mb} МБ — больше лимита Telegram (50 МБ). Для переезда скопируйте папку /data целиком (см. ПЕРЕЕЗД.md).` }); return; }
+  const fd = new FormData();
+  fd.append('chat_id', SUPER_ADMIN);
+  fd.append('caption', `🗄 Архив всех данных Орбиты (${why}), ${mb} МБ.\nСохраните его. Для переезда: перешлите этот файл боту на новом сервере (или положите как import.zip в папку данных).`);
+  fd.append('document', new Blob([buf], { type: 'application/zip' }), name);
+  for (let i = 0; ; i++) {
+    try { const r = await fetch(`https://api.telegram.org/bot${TOKEN}/sendDocument`, { method: 'POST', body: fd }); const j = await r.json().catch(() => ({}));
+      if (j.ok) return console.log(`Архив данных отправлен (${why}): ${name}, ${mb} МБ`); throw Object.assign(new Error(j.description || r.status), { api: true, ra: j.parameters && j.parameters.retry_after }); }
+    catch (e) { if (i < 2 && (!e.api || e.ra)) { await sleep(((e.ra && Math.min(e.ra, 60)) || 3 * (i + 1)) * 1000); continue; } throw e; }
+  }
+}
+// Главный админ прислал боту архив: проверяем и разворачиваем через перезапуск
+async function onArchive(m) {
+  const doc = m.document, chat = m.chat.id;
+  if (!/\.zip$/i.test(doc.file_name || '')) return tg('sendMessage', { chat_id: chat, text: 'Чтобы восстановить данные, пришлите архив .zip из команды /backup.' });
+  if (doc.file_size > 20 * 1048576) return tg('sendMessage', { chat_id: chat, text: '⚠️ Архив больше 20 МБ: Telegram не даёт боту скачать такой файл. Положите его в папку данных сервера под именем import.zip и перезапустите сервер (см. ПЕРЕЕЗД.md).' });
+  const f = await tg('getFile', { file_id: doc.file_id });
+  const r = await fetch(`https://api.telegram.org/file/bot${TOKEN}/${f.file_path}`); const buf = Buffer.from(await r.arrayBuffer());
+  const files = require('./backup.js').unzip(buf);
+  if (!files.some(x => x.name === 'ORBITA-ARCHIVE.json')) throw new Error('это не архив Орбиты');
+  const cur = parseJ((docs.get('state/main') || {}).data), busy = cur && ((cur.orders || []).length || (cur.U || []).length);
+  if (busy && !/^\/restore\b/.test(m.caption || '')) return tg('sendMessage', { chat_id: chat, text: `На этом сервере уже есть данные (заявок: ${(cur.orders || []).length}, людей: ${(cur.U || []).length}). Если точно заменить их архивом, пришлите архив ещё раз с подписью /restore. Текущие данные не удалятся, а отложатся в отдельную папку.` });
+  fs.writeFileSync(path.join(DATA_DIR, 'import.zip'), buf);
+  await tg('sendMessage', { chat_id: chat, text: `✅ Архив принят (${files.length - 1} файлов). Перезапускаю сервер и разворачиваю данные, это займёт около минуты.` });
+  try { fs.writeFileSync(path.join(DATA_DIR, '.planned-restart'), 'восстановил данные из присланного архива'); } catch (e) {}
+  setTimeout(() => process.exit(1), 1500);
 }
 
 async function onStart(m) {
@@ -493,6 +535,7 @@ WD = require('./watchdog.js')({
   writeState: (data, why) => { const ts = putDoc('state/main', data); remember(ts, data); console.log('Смотритель записал данные: ' + why); return ts; },
   findOrder: (id, ok) => { for (const j of [...versions.values()].reverse()) { try { const o = (JSON.parse(j).orders || []).find(x => x && x.id === id && ok(x)); if (o) return o; } catch (e) {} } return null; },
   pollAge: () => Date.now() - tgPollOk,
+  sendArchive: why => sendArchive(why),
   app: { APP_VER, APP_FILES, PUBLIC, GOOD_DIR, appVer, getRoll: () => ROLL, setRoll },
 });
 

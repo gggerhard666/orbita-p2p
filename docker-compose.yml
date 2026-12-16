@@ -1,0 +1,24 @@
+# Орбита P2P на своём сервере: docker compose up -d
+# Переменные — в файле .env рядом (скопируйте .env.example → .env и заполните). Данные — в папке ./data.
+services:
+  orbita:
+    build: .
+    restart: always          # автоперезапуск: нужен Смотрителю (он перезапускает сервер при зависании)
+    env_file: .env
+    environment:
+      - DATA_DIR=/data
+      - PORT=8080
+    volumes:
+      - ./data:/data
+    ports:
+      - "127.0.0.1:8080:8080" # наружу — через https (Caddy ниже или ваш nginx)
+  caddy:                     # бесплатный https-сертификат автоматически (Telegram открывает мини-аппы только по https)
+    image: caddy:2-alpine
+    restart: always
+    ports: ["80:80", "443:443"]
+    command: caddy reverse-proxy --from ${DOMAIN} --to orbita:8080
+    env_file: .env
+    volumes:
+      - caddy_data:/data
+volumes:
+  caddy_data:

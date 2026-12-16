@@ -1,0 +1,14 @@
+# Орбита P2P без Docker (systemd). Положите код в /opt/orbita, данные в /var/lib/orbita.
+# Установка: sudo cp deploy/orbita.service /etc/systemd/system/ && sudo systemctl enable --now orbita
+[Unit]
+Description=Orbita P2P bot + mini app
+After=network-online.target
+[Service]
+WorkingDirectory=/opt/orbita
+EnvironmentFile=/opt/orbita/.env
+Environment=DATA_DIR=/var/lib/orbita
+ExecStart=/usr/bin/node server.js
+Restart=always
+RestartSec=3
+[Install]
+WantedBy=multi-user.target
