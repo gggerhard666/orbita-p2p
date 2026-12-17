@@ -14,7 +14,7 @@ function apply(st, rnd = Math.random) {
   for (const [tg, emp] of LIST) {
     const ex = st.U.find(u => (u.tg || '').toLowerCase() === tg.toLowerCase() || (u.r === 'sap' && norm(u.emp) === emp));
     if (ex) { skipped.push(emp); continue; }
-    const n = free.shift(); if (!n) { skipped.push(emp); continue; }
+    const n0 = free.shift(), n = n0 && NAMES.find(x => x[0] === n0)[1]; if (!n) { skipped.push(emp); continue; }
     const u = Object.assign(mk('s' + (t++).toString(36), 'sap', n), { st: 'ok', tg, bn: '', bp: '', emp, at: Date.now() });
     st.U.push(u); added.push(emp + '=' + n);
   }
@@ -31,4 +31,32 @@ function run({ DATA_DIR, getRaw, write }) {
   fs.writeFileSync(mark, JSON.stringify({ at: Date.now(), ...r }));
   console.log('Покупатели: добавлено ' + r.added.length + ' (' + r.added.join(', ') + '), уже были: ' + r.skipped.join(', '));
 }
-module.exports = { run, apply, LIST };
+// Разовые переименования по просьбе Геры (если имя занято другим, меняем их местами).
+const RENAMES = [['@heartxplrr812', 'Макемаке', '20261217a']];
+function renameOne(st, tg, nm) {
+  const u = (st.U || []).find(x => (x.tg || '').toLowerCase() === tg.toLowerCase()); if (!u) return 'нет ' + tg;
+  if (u.n === nm) return 'уже ' + nm;
+  const o = st.U.find(x => x !== u && String(x.n || '').toLowerCase() === nm.toLowerCase());
+  const old = u.n; u.n = nm; if (o) o.n = old;
+  return old + ' → ' + nm + (o ? ' (обмен)' : '');
+}
+// Все имена-планеты на русском (Гера 2026-12-17): Mars → Марс и т.д.
+function toRu(st) { let c = 0; (st.U || []).forEach(u => { const x = NAMES.find(y => y[0].toLowerCase() === String(u.n || '').toLowerCase()); if (x) { u.n = x[1]; c++; } }); return c; }
+function runRu({ DATA_DIR, getRaw, write }) {
+  const mark = path.join(DATA_DIR, '.names-ru-20261217'); if (fs.existsSync(mark)) return;
+  const raw = getRaw(); if (!raw || typeof raw.j !== 'string') return;
+  let st; try { st = JSON.parse(raw.j); } catch (e) { return; }
+  const c = toRu(st); if (c) write(Object.assign({}, raw, { j: JSON.stringify(st) }), 'имена на русском: ' + c);
+  fs.writeFileSync(mark, String(c)); console.log('Имена на русском: ' + c);
+}
+function runRenames({ DATA_DIR, getRaw, write }) {
+  for (const [tg, nm, key] of RENAMES) {
+    const mark = path.join(DATA_DIR, '.rename-' + key); if (fs.existsSync(mark)) continue;
+    const raw = getRaw(); if (!raw || typeof raw.j !== 'string') return;
+    let st; try { st = JSON.parse(raw.j); } catch (e) { return; }
+    const r = renameOne(st, tg, nm);
+    if (r.includes('→')) write(Object.assign({}, raw, { j: JSON.stringify(st) }), 'переименование ' + r);
+    fs.writeFileSync(mark, r); console.log('Переименование: ' + r);
+  }
+}
+module.exports = { run, apply, LIST, renameOne, runRenames, runRu, toRu };
