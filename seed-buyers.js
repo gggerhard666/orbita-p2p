@@ -32,7 +32,7 @@ function run({ DATA_DIR, getRaw, write }) {
   console.log('Покупатели: добавлено ' + r.added.length + ' (' + r.added.join(', ') + '), уже были: ' + r.skipped.join(', '));
 }
 // Разовые переименования по просьбе Геры (если имя занято другим, меняем их местами).
-const RENAMES = [['@heartxplrr812', 'Макемаке', '20261217a']];
+const RENAMES = [['@heartxplrr812', 'Макемаке', '20261217a'], ['@danyabely6', 'Титан', '20261217b']];
 function renameOne(st, tg, nm) {
   const u = (st.U || []).find(x => (x.tg || '').toLowerCase() === tg.toLowerCase()); if (!u) return 'нет ' + tg;
   if (u.n === nm) return 'уже ' + nm;
