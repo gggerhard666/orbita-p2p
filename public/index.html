@@ -1410,15 +1410,22 @@ seed();tkDecay();render();
 (function(){const P=document.getElementById('pano');if(!P)return;let built=0;
 const R=(a,b)=>a+Math.random()*(b-a);
 function milky(w,h){const c=document.createElement('canvas');c.width=w;c.height=h;const g=c.getContext('2d');
- // полоса Млечного Пути: синусоида через всю панораму, бесшовная по краям
- const band=x=>h*(.42+.16*Math.sin(x/w*Math.PI*2)+.05*Math.sin(x/w*Math.PI*6+1));
- for(let i=0;i<1400;i++){const x=Math.random()*w,y=band(x)+R(-1,1)*R(0,h*.13),r=R(20,70);const gr=g.createRadialGradient(x,y,0,x,y,r),hue=Math.random()<.5?'200,190,255':'255,225,205',a=R(.012,.035);gr.addColorStop(0,'rgba('+hue+','+a+')');gr.addColorStop(1,'rgba('+hue+',0)');g.fillStyle=gr;g.fillRect(x-r,y-r,r*2,r*2)}
- for(let i=0;i<260;i++){const x=Math.random()*w,y=band(x)+R(-1,1)*R(0,h*.05),r=R(18,46);const gr=g.createRadialGradient(x,y,0,x,y,r);gr.addColorStop(0,'rgba(8,10,20,'+R(.08,.18)+')');gr.addColorStop(1,'rgba(8,10,20,0)');g.fillStyle=gr;g.fillRect(x-r,y-r,r*2,r*2)}// пылевые прожилки
- for(let i=0;i<2600;i++){const x=Math.random()*w,y=band(x)+R(-1,1)*R(0,h*.11);g.fillStyle='rgba(255,255,255,'+R(.08,.4)+')';g.fillRect(x,y,R(.5,1.2),R(.5,1.2))}
- // туманности
- [[.18,.3,'150,90,210'],[.55,.62,'60,140,200'],[.83,.35,'200,90,140']].forEach(([fx,fy,col])=>{const x=fx*w,y=fy*h,r=h*.28;const gr=g.createRadialGradient(x,y,0,x,y,r);gr.addColorStop(0,'rgba('+col+',.09)');gr.addColorStop(1,'rgba('+col+',0)');g.fillStyle=gr;g.fillRect(x-r,y-r,r*2,r*2)});
+ // Млечный Путь «4К»: рисуем в полном разрешении экрана; основа — десятки тысяч мелких звёзд, а не туман.
+ const band=x=>h*(.42+.16*Math.sin(x/w*Math.PI*2)+.05*Math.sin(x/w*Math.PI*6+1)),G=()=>{let u=0;for(let i=0;i<4;i++)u+=Math.random();return(u-2)/2};
+ const core=x=>{const d=Math.abs(((x/w-.3+1.5)%1)-.5);return Math.max(0,1-d*3.2)}; // яркое ядро в одной части панорамы
+ const bw=h*.11;
+ // 1) очень лёгкое свечение полосы (чтобы звёзды не висели в пустоте), без мутных пятен
+ for(let i=0;i<900;i++){const x=Math.random()*w,k=core(x),y=band(x)+G()*bw*.8,r=bw*(.25+Math.random()*.35);const gr=g.createRadialGradient(x,y,0,x,y,r);gr.addColorStop(0,'rgba(225,220,255,'+(.006+.016*k)+')');gr.addColorStop(1,'rgba(225,220,255,0)');g.fillStyle=gr;g.fillRect(x-r,y-r,r*2,r*2)}
+ // 2) плотная звёздная пыль: много мелких чётких точек, гуще к центру полосы и в ядре
+ const N=Math.round(w*h/55);for(let i=0;i<N;i++){const x=Math.random()*w,k=core(x),sp=bw*(.55+.5*k),y=band(x)+G()*sp;if(Math.random()>.35+.65*Math.exp(-Math.pow((y-band(x))/sp,2)))continue;
+  const t=Math.random(),col=t<.55?'255,255,255':t<.8?'205,220,255':'255,232,200',a=(.12+Math.random()*.38)*(.75+.5*k),r=Math.random()<.92?.35+Math.random()*.35:.7+Math.random()*.5;g.fillStyle='rgba('+col+','+a+')';g.beginPath();g.arc(x,y,r,0,6.283);g.fill()}
+ // 3) тёмные пылевые прожилки вдоль полосы (тонкие, рваные)
+ g.globalCompositeOperation='destination-out';for(let l=0;l<3;l++){const off=(l-1)*bw*.35,ph=Math.random()*6;for(let x=0;x<w;x+=1.5){if(Math.sin(x/w*40+ph)+Math.sin(x/w*97+ph*2)<-.4)continue;const y=band(x)+off+Math.sin(x/w*55+ph)*bw*.22,r=1.5+Math.random()*bw*.09;g.fillStyle='rgba(0,0,0,'+(.05+.08*Math.random())+')';g.beginPath();g.arc(x,y+G()*r,r,0,6.283);g.fill()}}g.globalCompositeOperation='source-over';
+ // 4) яркие звёзды с тонким ореолом и звёздные скопления
+ for(let i=0;i<Math.round(w*h/9000);i++){const x=Math.random()*w,y=Math.random()<.6?band(x)+G()*bw*1.6:Math.random()*h,r=.8+Math.random()*.7,col=Math.random()<.5?'210,225,255':'255,240,215';const gr=g.createRadialGradient(x,y,0,x,y,r*5);gr.addColorStop(0,'rgba('+col+',.75)');gr.addColorStop(.2,'rgba('+col+',.25)');gr.addColorStop(1,'rgba('+col+',0)');g.fillStyle=gr;g.fillRect(x-r*5,y-r*5,r*10,r*10);g.fillStyle='rgba(255,255,255,.95)';g.beginPath();g.arc(x,y,r*.6,0,6.283);g.fill()}
+ for(let q=0;q<6;q++){const cx=Math.random()*w,cy=band(cx)+G()*bw*1.4;for(let i=0;i<70;i++){const x=cx+G()*9,y=cy+G()*9;g.fillStyle='rgba(235,240,255,'+(.25+Math.random()*.5)+')';g.fillRect(x,y,.9,.9)}}
  // края смешиваем, чтобы шов не был виден
- const e=Math.round(w*.04),img=g.getImageData(0,0,e,h),img2=g.getImageData(w-e,0,e,h);for(let y=0;y<h;y++)for(let x=0;x<e;x++){const k=x/e,i=(y*e+x)*4;for(let q=0;q<4;q++){const a=img.data[i+q],b=img2.data[i+q];img.data[i+q]=Math.round(b*(1-k)+a*k)}}g.putImageData(img,0,0);
+ const e=Math.round(w*.03),img=g.getImageData(0,0,e,h),img2=g.getImageData(w-e,0,e,h);for(let y=0;y<h;y++)for(let x=0;x<e;x++){const k=x/e,i=(y*e+x)*4;for(let q=0;q<4;q++){const a=img.data[i+q],b=img2.data[i+q];img.data[i+q]=Math.round(b*(1-k)+a*k)}}g.putImageData(img,0,0);
  return c}
 function layer(t,w,items){const L=document.createElement('div');L.className='pl';L.style.setProperty('--t',t+'s');L.style.setProperty('--w',w+'px');L.style.width=(w*2)+'px';
  [0,w].forEach(off=>items.forEach(it=>{const e=it.mk();e.style.left=(it.x*w+off)+'px';e.style.top=it.y+'px';L.append(e)}));
@@ -1429,8 +1436,8 @@ function sun(sz){return()=>{const e=document.createElement('i');e.className='sun
  e.style.background=`radial-gradient(circle,#fff 0,#fff8e6 ${sz*.42}px,#ffd98a ${sz*.5}px,rgba(255,190,90,.35) ${sz*.75}px,rgba(255,170,80,.12) ${sz*1.4}px,rgba(255,160,90,.04) ${sz*2.4}px,transparent ${sz*3}px)`;e.style.opacity='.75';return e}}
 function build(){if(built)return;if(!window.planetURL)return setTimeout(build,300);built=1;const W=Math.max(innerWidth,360),H=innerHeight;
  // 1) дальний слой: Млечный Путь + туманности (очень медленно, ~12 мин на полный круг)
- const mw=W*4,mc=milky(Math.round(mw/2),Math.round(H/2));mc.toBlob(b=>{if(!b)return;const u=URL.createObjectURL(b);
-  layer(720,mw,[{x:0,y:0,mk:()=>{const e=document.createElement('i');e.style.width=mw+'px';e.style.height=H+'px';e.style.backgroundImage='url('+u+')';e.style.backgroundSize='100% 100%';e.style.opacity='.85';return e}}]);
+ const mw=W*4,DPR=Math.min(2,window.devicePixelRatio||1),mc=milky(Math.round(mw*DPR),Math.round(H*DPR));mc.toBlob(b=>{if(!b)return;const u=URL.createObjectURL(b);
+  layer(720,mw,[{x:0,y:0,mk:()=>{const e=document.createElement('i');e.style.width=mw+'px';e.style.height=H+'px';e.style.backgroundImage='url('+u+')';e.style.backgroundSize='100% 100%';e.style.opacity='.9';return e}}]);
   // 2) средний: Солнце и далёкие планеты (~8 мин)
   const sw=W*3.2;layer(480,sw,[{x:.08,y:H*.16,mk:sun(14)},{x:.2,y:H*.22,mk:pimg('Mercury',7,.7)},{x:.31,y:H*.11,mk:pimg('Venus',11,.8)},{x:.47,y:H*.5,mk:pimg('Uranus',22,.55,.3,-8)},{x:.66,y:H*.08,mk:pimg('Neptune',18,.6,.3)},{x:.86,y:H*.42,mk:pimg('Mars',14,.75)}]);
   // 3) ближний: газовые гиганты и Земля с Луной (~5 мин)
