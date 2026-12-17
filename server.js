@@ -17,7 +17,8 @@ const REQUIRE_TG = TOKEN && process.env.REQUIRE_TELEGRAM !== '0';
 const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
 const PUBLIC_DOMAIN = process.env.RAILWAY_PUBLIC_DOMAIN || '';
 const WEBAPP_URL = (process.env.WEBAPP_URL || (PUBLIC_DOMAIN ? 'https://' + PUBLIC_DOMAIN : '')).replace(/\/+$/, '') + '/';
-const MAX_BODY = 15 * 1024 * 1024;
+const MAX_BODY = 30 * 1024 * 1024; // видео до 20 МБ в base64
+const PDFJS = new Map();
 let WD = null; // смотритель (watchdog.js)
 
 // ---------- хранилище документов (в памяти + файлы на диске) ----------
@@ -284,6 +285,14 @@ const server = http.createServer(async (req, res) => {
     if (p === '/health') return send(res, 200, { ok: true });
     if (p === '/' || p === '/index.html') return send(res, 200, indexHtml(), 'text/html; charset=utf-8');
     if (p === '/shim.js' || p === '/roles.js' || p === '/merge.js') return send(res, 200, appFile(p.slice(1)), 'application/javascript; charset=utf-8');
+    // pdf.js для просмотра PDF-чеков внутри приложения (только файлы из public/pdfjs, без подпапок выше)
+    if (p.startsWith('/pdfjs/')) {
+      const rel = p.slice(7);
+      if (!/^(pdf\.min\.mjs|pdf\.worker\.min\.mjs|cmaps\/[A-Za-z0-9_.-]+\.bcmap|standard_fonts\/[A-Za-z0-9_.-]+\.(pfb|ttf))$/.test(rel)) return send(res, 404, { error: 'not_found' });
+      const fp = path.join(PUBLIC, 'pdfjs', rel);
+      if (!PDFJS.has(rel)) { try { PDFJS.set(rel, fs.readFileSync(fp)); } catch (e) { return send(res, 404, { error: 'not_found' }); } }
+      return send(res, 200, PDFJS.get(rel), /\.mjs$/.test(rel) ? 'text/javascript; charset=utf-8' : 'application/octet-stream', { 'Cache-Control': 'public, max-age=604800' });
+    }
     // Телефоны сообщают Смотрителю: приложение загрузилось (cok) или в нём ошибка (cerr)
     if ((p === '/api/cok' || p === '/api/cerr') && req.method === 'POST') {
       let b = {}; try { b = JSON.parse(await readBody(req)); } catch (e) {}
