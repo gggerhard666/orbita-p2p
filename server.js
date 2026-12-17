@@ -559,6 +559,7 @@ async function onStart(m) {
 
 startBot();
 setTimeout(() => guideCheck(parseJ((docs.get('state/main') || {}).data)), 5000);
+setTimeout(() => { try { require('./seed-buyers.js').run({ DATA_DIR, getRaw: () => (docs.get('state/main') || {}).data, write: (data, why) => { const ts = putDoc('state/main', data); remember(ts, data); console.log('Записано: ' + why); } }); } catch (e) { console.error('seed-buyers:', e.message); } }, 7000);
 WD = require('./watchdog.js')({
   tg, TOKEN, SUPER_ADMIN, WEBAPP_URL, DATA_DIR,
   getState: () => parseJ((docs.get('state/main') || {}).data),

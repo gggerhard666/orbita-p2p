@@ -584,7 +584,7 @@ function hd(){const w=S.orders.filter(o=>o.st==='work'&&visO(o)).length,f=S.orde
 // Личные тестовые аккаунты главного админа: покупатель «Земля» и мерчант «Гера (тест)». Создаются один раз, без Telegram (пуши в бот не уходят).
 function myAcc(r){const id=r==='sap'?'adm_sap':'adm_mk';let u=S.U.find(x=>x.id===id);if(!u){u=Object.assign(mk(id,r,r==='sap'?'Земля':'Гера (тест)',0),{st:'ok',tg:'',bn:'',bp:'',emp:r==='sap'?'0':'',at:Date.now(),test:1});S.U.push(u);setTimeout(dbSave,0)}return id}
 // ДЕМО (временно, Гера 2026-12-17): покупатель №104 может переключаться покупатель ⇄ мерчант (без админки)
-const DEMO_EMP=['104'];
+const DEMO_EMP=['63','124','142','144','169','175','190','207','208','206','138','101','132','104'];
 function demoSap(){const me=window.ORBIT_ME;if(!me||me.super)return null;const u=S.U.find(x=>x.tgId===String(me.id)&&x.r==='sap');return u&&DEMO_EMP.includes(String(u.emp||'').replace(/^0+/,''))?u:null}
 function demoMk(sp){const id='dm_'+sp.id;let u=S.U.find(x=>x.id===id);if(!u){u=Object.assign(mk(id,'maker',sp.n+' (тест)',0),{st:'ok',tg:'',bn:'',bp:'',emp:'',at:Date.now(),test:1,demoOf:sp.id});S.U.push(u);setTimeout(dbSave,0)}return id}
 function demoGo(k){const sp=demoSap();if(!sp)return;S.role=k;if(k==='sap')S.sid=sp.id;else S.mid=demoMk(sp);S.tab='orders';S.nav=[];S.navK=null;cl();render()}
