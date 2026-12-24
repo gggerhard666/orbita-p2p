@@ -569,7 +569,7 @@ async function onStart(m) {
 
 startBot();
 setTimeout(() => guideCheck(parseJ((docs.get('state/main') || {}).data)), 5000);
-setTimeout(() => { try { const SB = require('./seed-buyers.js'), A = { DATA_DIR, getRaw: () => (docs.get('state/main') || {}).data, write: (data, why) => { const ts = putDoc('state/main', data); remember(ts, data); console.log('Записано: ' + why); } }; SB.run(A); SB.runRu(A); SB.runRenames(A); try { require('./prod-reset.js').run(A); } catch (e) { console.error('prod-reset:', e.message); } require('./idle.js').start(A); } catch (e) { console.error('seed-buyers:', e.message); } }, 7000);
+setTimeout(() => { try { const SB = require('./seed-buyers.js'), A = { DATA_DIR, getRaw: () => (docs.get('state/main') || {}).data, write: (data, why) => { const ts = putDoc('state/main', data); remember(ts, data); console.log('Записано: ' + why); } }; SB.run(A); SB.runRu(A); SB.runRenames(A); try { require('./prod-reset.js').run(A); require('./prod-reset.js').run2(A); } catch (e) { console.error('prod-reset:', e.message); } require('./idle.js').start(A); } catch (e) { console.error('seed-buyers:', e.message); } }, 7000);
 WD = require('./watchdog.js')({
   tg, TOKEN, SUPER_ADMIN, WEBAPP_URL, DATA_DIR,
   getState: () => parseJ((docs.get('state/main') || {}).data),

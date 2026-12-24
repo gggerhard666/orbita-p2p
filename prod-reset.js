@@ -52,4 +52,31 @@ function scrub(DATA_DIR, st) {
   return n > 0;
 }
 
-module.exports = { run, scrub, apply };
+// 2026-12-24 (Гера): у админа остаётся покупатель «Земля» (adm_sap); тестовый покупатель «Луна» удаляется.
+// Мерчант админа «Гера (тест)» → «Админ (тест)». Сотрудников из основного списка не трогаем.
+const STAFF = ['63', '101', '104', '124', '132', '138', '142', '144', '169', '175', '190', '206', '207', '208'];
+function apply2(st) {
+  const U = st.U || [], gone = [];
+  st.U = U.filter(u => {
+    const luna = u && u.r === 'sap' && u.id !== 'adm_sap' && (/^(луна|luna)$/i.test(String(u.n || '').trim()) || /orbital/i.test(String(u.tg || '') + ' ' + String(u.n || ''))) && !STAFF.includes(String(u.emp || '').replace(/^0+/, ''));
+    if (luna) gone.push(u.id);
+    return !luna;
+  });
+  const mk = st.U.find(u => u && u.id === 'adm_mk'); if (mk) mk.n = 'Админ (тест)';
+  return gone;
+}
+function run2({ DATA_DIR, getRaw, write }) {
+  const mark = path.join(DATA_DIR, '.prod-reset-20261224b');
+  if (fs.existsSync(mark)) return;
+  const raw = getRaw(); if (!raw || typeof raw.j !== 'string') return;
+  let st; try { st = JSON.parse(raw.j); } catch (e) { return; }
+  fs.writeFileSync(path.join(DATA_DIR, 'before-prod-reset-b-' + Date.now() + '.json'), raw.j);
+  const g = apply2(st);
+  write(Object.assign({}, raw, { j: JSON.stringify(st) }), 'тестовый покупатель удалён, мерчант админа переименован');
+  fs.writeFileSync(mark, JSON.stringify({ at: Date.now(), users: g }));
+  try { const m = JSON.parse(fs.readFileSync(path.join(DATA_DIR, '.prod-reset-' + KEY), 'utf8')); m.users = [...new Set([...(m.users || []), ...g])]; fs.writeFileSync(path.join(DATA_DIR, '.prod-reset-' + KEY), JSON.stringify(m)); } catch (e) {}
+  gone = null;
+  console.log(`Тестовых покупателей удалено: ${g.length}; мерчант админа → «Админ (тест)»`);
+}
+
+module.exports = { run, run2, scrub, apply, apply2 };
